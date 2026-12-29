@@ -18,6 +18,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -66,6 +67,9 @@ public class BillServiceImpl implements BillService {
         if (customerPhone != null && !customerPhone.trim().isEmpty()) {
             customer = customerRepository.findByPhone(customerPhone.trim()).orElse(null);
             if (customer != null) {
+                if (!Boolean.TRUE.equals(customer.getIsActive())) {
+                    throw new IllegalStateException("Tài khoản khách hàng '" + customer.getFullName() + "' hiện đang bị khóa, không thể tích hoặc dùng điểm!");
+                }
                 customerCurrentPoints = customer.getPoints() != null ? customer.getPoints() : 0;
                 if (pointsToUse != null && pointsToUse > 0) {
                     effectivePointsUsed = Math.min(pointsToUse, customerCurrentPoints);
@@ -126,6 +130,12 @@ public class BillServiceImpl implements BillService {
             throw new IllegalArgumentException("Đơn hàng này đã được thanh toán hoàn tất trước đó!");
         }
 
+        boolean hasActiveItems = order.getItems() != null && order.getItems().stream()
+                .anyMatch(item -> item.getKitchenStatus() != KitchenStatus.CANCELLED && item.getQuantity() > 0);
+        if (!hasActiveItems) {
+            throw new IllegalStateException("Không thể thanh toán hóa đơn trống! Bàn chưa có món hợp lệ nào.");
+        }
+
         // Tính toán trước chi tiết hóa đơn
         BillPreviewResponse preview = previewBill(
                 request.getOrderId(),
@@ -133,6 +143,9 @@ public class BillServiceImpl implements BillService {
                 request.getCustomerPhone(),
                 request.getPointsToUse()
         );
+        if (preview.getSubtotal() == null || preview.getSubtotal().compareTo(BigDecimal.ZERO) <= 0) {
+            throw new IllegalStateException("Không thể thanh toán hóa đơn có tổng tiền bằng 0 đ!");
+        }
 
         User cashierUser = userRepository.findById(cashier.getId())
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy tài khoản thu ngân"));
@@ -163,10 +176,14 @@ public class BillServiceImpl implements BillService {
             received = preview.getFinalAmount();
         }
 
-        // Sinh mã hóa đơn: BILL-yyyyMMdd-XXXX
+        // Sinh mã hóa đơn: BILL-yyyyMMdd-XXXX (tránh trùng lặp)
         String dateStr = LocalDate.now().format(DateTimeFormatter.ofPattern("yyyyMMdd"));
-        long billCountToday = billRepository.count();
-        String billCode = String.format("BILL-%s-%04d", dateStr, billCountToday + 1);
+        long seq = billRepository.count() + 1;
+        String billCode = String.format("BILL-%s-%04d", dateStr, seq);
+        while (billRepository.existsByBillCode(billCode)) {
+            seq++;
+            billCode = String.format("BILL-%s-%04d", dateStr, seq);
+        }
 
         // Tạo Entity Hóa đơn
         Bill bill = Bill.builder()
@@ -192,6 +209,9 @@ public class BillServiceImpl implements BillService {
 
         // Cập nhật điểm thành viên
         if (customer != null) {
+            if (!Boolean.TRUE.equals(customer.getIsActive())) {
+                throw new IllegalStateException("Tài khoản khách hàng '" + customer.getFullName() + "' hiện đang bị khóa, không thể tích hoặc dùng điểm!");
+            }
             int currentPts = customer.getPoints() != null ? customer.getPoints() : 0;
             // Trừ điểm đã dùng
             if (preview.getPointsUsed() > 0) {
@@ -272,6 +292,23 @@ public class BillServiceImpl implements BillService {
     @Transactional(readOnly = true)
     public List<BillResponse> getAllBills() {
         return billRepository.findAllByOrderByCreatedAtDesc().stream()
+                .map(b -> mapToBillResponse(b, b.getOrder()))
+                .collect(Collectors.toList());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<BillResponse> getRecentTodayBills() {
+        OffsetDateTime startOfDay = LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toOffsetDateTime();
+        return billRepository.findByCreatedAtGreaterThanEqualOrderByCreatedAtDesc(startOfDay).stream()
+                .map(b -> mapToBillResponse(b, b.getOrder()))
+                .collect(Collectors.toList());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<BillResponse> getBillsByCustomerId(Long customerId) {
+        return billRepository.findByCustomerIdOrderByCreatedAtDesc(customerId).stream()
                 .map(b -> mapToBillResponse(b, b.getOrder()))
                 .collect(Collectors.toList());
     }

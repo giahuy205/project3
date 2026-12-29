@@ -1,4 +1,4 @@
-﻿import { Component, OnInit, OnDestroy, inject } from '@angular/core';
+import { Component, OnInit, OnDestroy, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { KitchenService } from '../core/services/kitchen.service';
 import { KitchenQueueItem } from '../core/models/restaurant.models';
@@ -12,7 +12,6 @@ import { KitchenQueueItem } from '../core/models/restaurant.models';
       <div class="header-bar">
         <div>
           <h2>Món Đã Nấu Xong — Chờ Phục Vụ Ra Bàn</h2>
-          <p class="sub">Danh sách món ăn Bếp vừa chế biến xong (READY), nhân viên cần mang tới bàn cho khách ngay để giữ độ nóng ngon</p>
         </div>
         <button class="btn btn-primary" (click)="loadReadyItems()">
           <span class="material-symbols-outlined">refresh</span>

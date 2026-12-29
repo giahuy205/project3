@@ -1,4 +1,4 @@
-﻿import { Component, OnInit, OnDestroy, inject, ChangeDetectorRef, NgZone } from '@angular/core';
+import { Component, OnInit, OnDestroy, inject, ChangeDetectorRef, NgZone } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
@@ -7,6 +7,8 @@ import { MenuService } from '../core/services/menu.service';
 import { OrderService } from '../core/services/order.service';
 import { KitchenService } from '../core/services/kitchen.service';
 import { AuthService } from '../core/services/auth.service';
+import { ReservationService, Reservation } from '../core/services/reservation.service';
+import { ToastService } from '../core/services/toast.service';
 import { Category, DiningTable, Dish, Order, OrderItem, TableStatus, KitchenQueueItem } from '../core/models/restaurant.models';
 
 interface CartItem {
@@ -25,27 +27,35 @@ interface CartItem {
       <div class="pinned-header-wrapper">
         <!-- Top Action & Statistics Bar -->
         <div class="control-header">
-          <!-- View Mode Switcher + Selected Table Badge -->
+          <!-- Back button on Menu view + Area Filter / Selected Table Badge -->
           <div class="header-left-group">
-            <div class="view-toggle">
-              <button
-                class="toggle-btn"
-                [class.active]="currentView === 'MAP'"
-                (click)="currentView = 'MAP'"
-              >
-                <span class="material-symbols-outlined">grid_view</span>
-                <span>Sơ đồ</span>
-              </button>
+            <button
+              *ngIf="currentView === 'MENU'"
+              type="button"
+              class="btn-back-to-map"
+              (click)="currentView = 'MAP'"
+            >
+              <span class="material-symbols-outlined">arrow_back</span>
+              <span>Quay lại Sơ đồ bàn</span>
+            </button>
 
-              <button
-                class="toggle-btn"
-                [class.active]="currentView === 'MENU'"
-                (click)="switchToMenuView()"
-                [disabled]="!selectedTable"
+            <span *ngIf="currentView === 'MAP'" class="map-header-title">
+              <span class="material-symbols-outlined">grid_view</span>
+              <span>Sơ đồ bàn</span>
+            </span>
+
+            <div class="area-dropdown-group" *ngIf="currentView === 'MAP'">
+              <span class="material-symbols-outlined area-icon">location_on</span>
+              <select
+                class="area-select-box"
+                [ngModel]="selectedAreaId"
+                (ngModelChange)="selectArea($event)"
               >
-                <span class="material-symbols-outlined">restaurant_menu</span>
-                <span>Gọi món</span>
-              </button>
+                <option [ngValue]="null">Tất cả khu vực</option>
+                <option *ngFor="let area of areas; trackBy: trackByAreaId" [ngValue]="area.id">
+                  {{ area.name }}
+                </option>
+              </select>
             </div>
 
             <!-- Selected Table Badge Pill (Only show on Map view) -->
@@ -63,82 +73,36 @@ interface CartItem {
             </div>
           </div>
 
-          <!-- Compact Stats Pills (Single Line) -->
+          <!-- Compact Clickable Stats Pills + Refresh (Single Row) -->
           <div class="stats-strip">
-            <div class="stat-item stat-total">
+            <button type="button" class="stat-item stat-total" [class.stat-active]="selectedStatusFilter === 'ALL'" (click)="selectStatusFilter('ALL')" title="Hiện tất cả bàn">
               <span class="stat-dot dot-total"></span>
-              <span>Tổng bàn: <b>{{ allTables.length }}</b></span>
-            </div>
-            <div class="stat-item stat-empty">
+              <span>Tất cả: <b>{{ allTables.length }}</b></span>
+            </button>
+            <button type="button" class="stat-item stat-empty" [class.stat-active]="selectedStatusFilter === 'EMPTY'" (click)="selectStatusFilter('EMPTY')" title="Lọc bàn trống">
               <span class="stat-dot dot-empty"></span>
-              <span>Bàn trống: <b>{{ countByStatus('EMPTY') }}</b></span>
-            </div>
-            <div class="stat-item stat-occupied">
+              <span>Trống: <b>{{ countByStatus('EMPTY') }}</b></span>
+            </button>
+            <button type="button" class="stat-item stat-occupied" [class.stat-active]="selectedStatusFilter === 'OCCUPIED'" (click)="selectStatusFilter('OCCUPIED')" title="Lọc bàn đang có khách">
               <span class="stat-dot dot-occupied"></span>
               <span>Có khách: <b>{{ countByStatus('OCCUPIED') }}</b></span>
-            </div>
-            <div class="stat-item stat-cleaning">
+            </button>
+            <button type="button" class="stat-item stat-cleaning" [class.stat-active]="selectedStatusFilter === 'CLEANING'" (click)="selectStatusFilter('CLEANING')" title="Lọc bàn đang dọn">
               <span class="stat-dot dot-cleaning"></span>
               <span>Đang dọn: <b>{{ countByStatus('CLEANING') }}</b></span>
-            </div>
-            <div class="stat-item stat-reserved">
+            </button>
+            <button type="button" class="stat-item stat-reserved" [class.stat-active]="selectedStatusFilter === 'RESERVED'" (click)="selectStatusFilter('RESERVED')" title="Lọc bàn đặt trước">
               <span class="stat-dot dot-reserved"></span>
               <span>Đặt trước: <b>{{ countByStatus('RESERVED') }}</b></span>
-            </div>
-          </div>
-        </div>
-
-        <!-- Area Dropdown & Admin Map Tools (Row 2: Pinned on Map View) -->
-        <div class="area-toolbar-row pinned-toolbar" *ngIf="currentView === 'MAP'">
-          <div class="area-dropdown-group">
-            <span class="material-symbols-outlined area-icon">location_on</span>
-            <select
-              class="area-select-box"
-              [ngModel]="selectedAreaId"
-              (ngModelChange)="selectArea($event)"
-            >
-              <option [ngValue]="null">Tất cả khu vực ({{ allTables.length }} bàn)</option>
-              <option *ngFor="let area of areas; trackBy: trackByAreaId" [ngValue]="area.id">
-                {{ area.name }} ({{ area.tables.length }} bàn)
-              </option>
-            </select>
-          </div>
-
-          <!-- Admin & Manager Map Actions Bar -->
-          <div class="admin-map-actions">
-            <!-- Add Area Button (visible in edit mode) -->
-            <button
-              *ngIf="isAdmin && isEditMapMode"
-              type="button"
-              class="btn-action-add-area"
-              (click)="openAddAreaModal()"
-              title="Thêm khu vực / sảnh / tầng mới"
-            >
-              <span class="material-symbols-outlined icon-nano">add_circle</span>
-              <span>Thêm Khu Vực</span>
             </button>
-
-            <!-- Edit Toggle Button -->
             <button
-              *ngIf="isAdmin"
-              type="button"
-              class="btn-edit-toggle"
-              [class.active]="isEditMapMode"
-              (click)="toggleEditMapMode()"
-              title="Bật/Tắt chế độ chỉnh sửa sơ đồ và bàn ăn"
-            >
-              <span class="material-symbols-outlined icon-nano">{{ isEditMapMode ? 'edit_attributes' : 'tune' }}</span>
-              <span>{{ isEditMapMode ? 'Đang chỉnh sửa' : 'Chỉnh sửa' }}</span>
-              <span class="toggle-switch-pill" [class.on]="isEditMapMode"></span>
-            </button>
-
-            <!-- Refresh Button -->
-            <button
+              *ngIf="currentView === 'MAP'"
               type="button"
               class="btn-refresh-pill"
               (click)="loadData()"
               [disabled]="isLoadingTables"
               title="Tải lại danh sách bàn"
+              style="margin-left: 4px;"
             >
               <span class="material-symbols-outlined icon-nano" [class.spin]="isLoadingTables">refresh</span>
             </button>
@@ -255,7 +219,7 @@ interface CartItem {
               <input
                 type="text"
                 [(ngModel)]="searchKeyword"
-                placeholder="Tìm món ăn hoặc mã món..."
+                placeholder="Tìm nhanh tên món ăn..."
               />
             </div>
 
@@ -280,23 +244,22 @@ interface CartItem {
 
           <!-- Dishes Grid -->
           <div class="dishes-grid">
-            <div
-              *ngFor="let dish of filteredDishes"
-              class="dish-item-card"
-              [class.dish-already-ordered]="getOrderedQuantity(dish.id) > 0"
-            >
+            <ng-container *ngFor="let dish of filteredDishes; let i = index">
+              <div *ngIf="shouldShowCategoryDivider(i)" class="dishes-cat-divider">
+                <span>{{ dish.categoryName || getCategoryNameById(dish.categoryId) }}</span>
+              </div>
+              <div
+                class="dish-item-card"
+                [class.dish-already-ordered]="getOrderedQuantity(dish.id) > 0"
+              >
               <div class="dish-card-badges">
-                <span class="dish-station-tag">{{ getStationLabel(dish.station) }}</span>
+                <span class="d-time">~{{ dish.preparationTime || dish.estimatedPrepTime || 15 }}p</span>
                 <span *ngIf="getOrderedQuantity(dish.id) > 0" class="badge-ordered-chip" title="Bàn này đã gọi món này">
                   <span class="material-symbols-outlined icon-nano">check</span>
                   Đã gọi ({{ getOrderedQuantity(dish.id) }}x)
                 </span>
               </div>
               <div class="dish-content">
-                <div class="dish-meta-line">
-                  <span class="d-code">{{ dish.code || ('#M0' + dish.id) }}</span>
-                  <span class="d-time">{{ dish.preparationTime || dish.estimatedPrepTime || 15 }}p</span>
-                </div>
                 <h4 class="d-name">{{ dish.name }}</h4>
                 <div class="d-bottom">
                   <span class="d-price">{{ dish.price | number:'1.0-0' }} đ</span>
@@ -313,14 +276,28 @@ interface CartItem {
                 </div>
               </div>
             </div>
+            </ng-container>
           </div>
         </div>
 
         <!-- Right: Order Cart & Actions -->
         <div class="order-cart-pane">
           <div class="cart-header" *ngIf="selectedTable">
-            <div>
-              <h3>{{ getTableName(selectedTable) }}</h3>
+            <div style="width: 100%;">
+              <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px;">
+                <h3 style="margin: 0;">{{ getTableName(selectedTable) }}</h3>
+                <span
+                  style="display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; border-radius: 999px; font-size: 0.74rem; font-weight: 700; white-space: nowrap;"
+                  [style.background]="activeOrder?.customerName ? '#dbeafe' : '#f3ede2'"
+                  [style.color]="activeOrder?.customerName ? '#1d4ed8' : '#5c534c'"
+                  [title]="activeOrder?.customerName ? 'Khách đặt trước / Thành viên' : 'Khách vãng lai'"
+                >
+                  <span class="material-symbols-outlined icon-nano" style="font-size: 14px;">
+                    {{ activeOrder?.customerName ? 'how_to_reg' : 'directions_walk' }}
+                  </span>
+                  <span>{{ getCustomerHeaderLabel() }}</span>
+                </span>
+              </div>
               <div class="cart-header-sub">
                 <span class="status-pill sp-occupied">Đang Dùng Bữa</span>
                 <span class="cart-capacity-tag">
@@ -507,6 +484,26 @@ interface CartItem {
             <span class="material-symbols-outlined modal-icon">deck</span>
             <h3>Mở Bàn: {{ getTableName(modalTable) }}</h3>
             <p>Xác nhận chỉ chỗ cho khách vào ngồi (Sức chứa: {{ modalTable.capacity }} người)</p>
+          </div>
+
+          <div
+            *ngIf="upcomingReservationWarning"
+            style="margin: 12px 20px 0; padding: 12px 14px; border-radius: 10px; background: #fffbeb; border: 1.5px solid #f59e0b; color: #92400e; font-size: 0.85rem; line-height: 1.45;"
+          >
+            <div style="display: flex; align-items: center; gap: 6px; font-weight: 800; margin-bottom: 4px; color: #b45309;">
+              <span class="material-symbols-outlined" style="font-size: 18px;">warning</span>
+              <span>CẢNH BÁO: Bàn sắp có lịch đặt trước!</span>
+            </div>
+            <div>
+              Khách <b>{{ upcomingReservationWarning.reservation.customerName }}</b>
+              ({{ upcomingReservationWarning.reservation.phone }}) — {{ upcomingReservationWarning.reservation.guestCount }} người,
+              đặt lúc <b>{{ upcomingReservationWarning.reservation.reservationTime | date:'HH:mm' }}</b>
+              <span *ngIf="upcomingReservationWarning.minutesUntil > 0">(còn {{ upcomingReservationWarning.minutesUntil }} phút nữa)</span>
+              <span *ngIf="upcomingReservationWarning.minutesUntil <= 0">(đã đến giờ hẹn)</span>.
+            </div>
+            <div style="margin-top: 4px; font-size: 0.78rem; color: #b45309;">
+              Bạn vẫn có thể mở bàn nếu khách ngồi nhanh, hoặc bấm "Hủy bỏ" để chọn bàn khác.
+            </div>
           </div>
 
           <div class="modal-form">
@@ -959,12 +956,72 @@ interface CartItem {
       flex-wrap: wrap;
     }
 
+    .map-header-title {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 0.95rem;
+      font-weight: 800;
+      color: var(--navy);
+    }
+    .map-header-title .material-symbols-outlined {
+      font-size: 20px;
+      color: var(--primary);
+    }
+
+    .btn-back-to-map {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 14px;
+      border-radius: var(--radius-full);
+      border: 1px solid #d5cbbd;
+      background: #fbf8f3;
+      color: var(--navy);
+      font-size: 0.82rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .btn-back-to-map:hover {
+      background: #f3ede2;
+      border-color: var(--primary);
+      color: var(--primary);
+    }
+    .btn-back-to-map .material-symbols-outlined { font-size: 18px; }
+
+    .filter-controls-group {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .stat-item {
+      border: 1px solid transparent;
+      background: transparent;
+      cursor: pointer;
+      border-radius: var(--radius-full);
+      padding: 3px 8px;
+      font-size: 0.78rem;
+      transition: all 0.15s ease;
+    }
+    .stat-item:hover {
+      background: #fbf8f3;
+      border-color: #e6dfd3;
+    }
+    .stat-item.stat-active {
+      background: #fff7ed;
+      border-color: var(--primary);
+      box-shadow: 0 1px 3px rgba(180, 83, 42, 0.15);
+    }
+
     .selected-table-badge {
       display: inline-flex;
       align-items: center;
       gap: 8px;
       padding: 5px 12px;
-      background: #f8fafc;
+      background: #fbf8f3;
       border: 1px solid #cbd5e1;
       border-radius: var(--radius-full);
       font-size: 0.8125rem;
@@ -1026,7 +1083,7 @@ interface CartItem {
 
     .area-toolbar-row.pinned-toolbar {
       padding: 8px 20px;
-      border-top: 1px solid #f1f5f9;
+      border-top: 1px solid #f3ede2;
       background: #ffffff;
       margin-bottom: 0;
     }
@@ -1046,7 +1103,7 @@ interface CartItem {
     }
 
     .btn-refresh-pill:hover {
-      background: #f8fafc;
+      background: #fbf8f3;
       color: var(--navy);
       border-color: #cbd5e1;
     }
@@ -1127,7 +1184,7 @@ interface CartItem {
       padding: 6px 14px;
       border-radius: var(--radius-full);
       border: 1px solid var(--border-light);
-      background: #f8fafc;
+      background: #fbf8f3;
       color: var(--text-secondary);
       font-size: 0.775rem;
       font-weight: 700;
@@ -1136,7 +1193,7 @@ interface CartItem {
     }
 
     .btn-edit-toggle:hover {
-      background: #f1f5f9;
+      background: #f3ede2;
       color: var(--navy);
     }
 
@@ -1254,7 +1311,7 @@ interface CartItem {
 
     .view-toggle {
       display: flex;
-      background: #f1f5f9;
+      background: #f3ede2;
       padding: 3px;
       border-radius: var(--radius-md);
       gap: 3px;
@@ -1380,7 +1437,7 @@ interface CartItem {
       justify-content: space-between;
       align-items: center;
       margin-bottom: 10px;
-      border-bottom: 1px solid #f1f5f9;
+      border-bottom: 1px solid #f3ede2;
       padding-bottom: 6px;
     }
 
@@ -1394,7 +1451,7 @@ interface CartItem {
       font-size: 0.725rem;
       font-weight: 600;
       color: var(--text-muted);
-      background: #f8fafc;
+      background: #fbf8f3;
       padding: 2px 7px;
       border-radius: var(--radius-sm);
     }
@@ -1471,7 +1528,7 @@ interface CartItem {
       font-size: 0.6875rem;
       font-weight: 600;
       color: var(--text-secondary);
-      background: #f1f5f9;
+      background: #f3ede2;
       padding: 1px 4px;
       border-radius: 4px;
     }
@@ -1557,20 +1614,21 @@ interface CartItem {
 
     .category-tabs {
       display: flex;
+      flex-wrap: wrap;
       gap: 6px;
-      overflow-x: auto;
     }
 
     .cat-tab {
-      padding: 6px 12px;
+      padding: 5px 10px;
       border-radius: var(--radius-full);
       border: 1px solid var(--border-light);
       background: #ffffff;
-      font-size: 0.75rem;
+      font-size: 0.74rem;
       font-weight: 700;
       color: var(--text-secondary);
       cursor: pointer;
       white-space: nowrap;
+      transition: all 0.15s ease;
     }
 
     .cat-tab.active {
@@ -1645,40 +1703,74 @@ interface CartItem {
       color: var(--text-muted);
     }
 
-    .d-name {
-      font-size: 0.8125rem;
+    .dishes-cat-divider {
+      grid-column: 1 / -1;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin: 6px 0 2px;
+      font-size: 0.75rem;
       font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--primary);
+    }
+
+    .dishes-cat-divider:first-child {
+      margin-top: 0;
+    }
+
+    .dishes-cat-divider::after {
+      content: '';
+      flex: 1;
+      height: 1px;
+      background: var(--border-light);
+    }
+
+    .d-time {
+      font-size: 0.68rem;
+      font-weight: 600;
+      color: var(--text-muted);
+    }
+
+    .d-name {
+      font-size: 0.96rem;
+      font-weight: 800;
       color: var(--navy);
-      line-height: 1.25;
-      margin: 1px 0 4px;
+      line-height: 1.3;
+      margin: 2px 0 6px;
       display: -webkit-box;
       -webkit-line-clamp: 2;
       -webkit-box-orient: vertical;
       overflow: hidden;
-      min-height: 32px;
+      min-height: 38px;
     }
 
     .d-bottom {
       display: flex;
       justify-content: space-between;
       align-items: center;
+      gap: 6px;
       margin-top: auto;
     }
 
     .d-price {
-      font-size: 0.875rem;
+      font-size: 0.84rem;
       font-weight: 800;
       color: var(--primary);
+      white-space: nowrap;
     }
 
     .btn-add {
-      padding: 4px 10px;
+      padding: 5px 9px;
       border-radius: var(--radius-sm);
       background: var(--primary-light);
       color: var(--primary);
       border: none;
       font-weight: 700;
-      font-size: 0.75rem;
+      font-size: 0.74rem;
+      white-space: nowrap;
+      flex-shrink: 0;
       cursor: pointer;
     }
 
@@ -1723,7 +1815,7 @@ interface CartItem {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      background: #f8fafc;
+      background: #fbf8f3;
     }
 
     .cart-header h3 {
@@ -1742,7 +1834,7 @@ interface CartItem {
 
     .order-tabs-bar {
       display: flex;
-      background: #f1f5f9;
+      background: #f3ede2;
       padding: 4px;
       border-bottom: 1px solid var(--border-light);
       gap: 4px;
@@ -1824,7 +1916,7 @@ interface CartItem {
       font-size: 0.6875rem;
       font-weight: 600;
       color: var(--text-secondary);
-      background: #f1f5f9;
+      background: #f3ede2;
       padding: 1px 6px;
       border-radius: var(--radius-sm);
     }
@@ -1891,7 +1983,7 @@ interface CartItem {
 
     .sent-item-row {
       padding: 6px 8px;
-      background: #f8fafc;
+      background: #fbf8f3;
       border-radius: var(--radius-sm);
       display: flex;
       flex-direction: column;
@@ -1907,10 +1999,10 @@ interface CartItem {
 
     .it-name { font-weight: 700; color: var(--navy); }
     .it-status { font-size: 0.625rem; font-weight: 700; padding: 1px 4px; border-radius: 3px; }
-    .ks-pending { background: #e2e8f0; color: #475569; }
+    .ks-pending { background: #e6dfd3; color: #475569; }
     .ks-cooking { background: #ffedd5; color: #c2410c; }
     .ks-ready { background: #dcfce7; color: #15803d; }
-    .ks-served { background: #f1f5f9; color: #64748b; }
+    .ks-served { background: #f3ede2; color: #64748b; }
     .ks-cancel_requested { background: #ffe4e6; color: #e11d48; }
     .ks-cancelled { background: #fee2e2; color: #991b1b; }
 
@@ -1941,7 +2033,7 @@ interface CartItem {
       gap: 6px;
       margin-top: 4px;
       padding-top: 3px;
-      border-top: 1px dashed #e2e8f0;
+      border-top: 1px dashed #e6dfd3;
     }
 
     .btn-it-act {
@@ -2045,7 +2137,7 @@ interface CartItem {
 
     .qty-ctrl button {
       border: none;
-      background: #f8fafc;
+      background: #fbf8f3;
       width: 20px;
       height: 20px;
       font-weight: 700;
@@ -2122,7 +2214,7 @@ interface CartItem {
 
     .btn-act-change {
       background: #f0fdfa;
-      color: #0f766e;
+      color: #96411e;
       border: 1px solid #99f6e4;
       font-weight: 700;
       font-size: 0.8125rem;
@@ -2253,7 +2345,7 @@ interface CartItem {
       align-items: center;
       justify-content: center;
       gap: 14px;
-      background: #f8fafc;
+      background: #fbf8f3;
       border: 1px solid var(--border-light);
       border-radius: var(--radius-md);
       padding: 6px;
@@ -2288,10 +2380,10 @@ interface CartItem {
     .modal-form input:disabled,
     .modal-form select:disabled,
     .guest-counter button:disabled {
-      background-color: #f1f5f9;
+      background-color: #f3ede2;
       color: #94a3b8;
       cursor: not-allowed;
-      border-color: #e2e8f0;
+      border-color: #e6dfd3;
       opacity: 0.8;
     }
 
@@ -2327,7 +2419,7 @@ interface CartItem {
 
     .icon-badge-transfer {
       background: #ccfbf1;
-      color: #0f766e;
+      color: #96411e;
       width: 44px;
       height: 44px;
       border-radius: 12px;
@@ -2349,7 +2441,7 @@ interface CartItem {
       padding: 5px 12px;
       border-radius: 9999px;
       border: 1px solid var(--border-light);
-      background: #f8fafc;
+      background: #fbf8f3;
       font-size: 12px;
       font-weight: 600;
       color: #475569;
@@ -2359,13 +2451,13 @@ interface CartItem {
     }
 
     .filter-chip-sm:hover {
-      background: #e2e8f0;
+      background: #e6dfd3;
     }
 
     .filter-chip-sm.active {
-      background: #0f766e;
+      background: #96411e;
       color: #ffffff;
-      border-color: #0f766e;
+      border-color: #96411e;
     }
 
     .modal-table-grid-scroll {
@@ -2410,8 +2502,8 @@ interface CartItem {
     .table-tile:disabled {
       cursor: not-allowed;
       opacity: 0.5;
-      background: #f1f5f9;
-      border-color: #e2e8f0;
+      background: #f3ede2;
+      border-color: #e6dfd3;
     }
 
     .tile-empty {
@@ -2427,15 +2519,15 @@ interface CartItem {
     }
 
     .tile-selected {
-      border-color: #0f766e !important;
+      border-color: #96411e !important;
       background: #ccfbf1 !important;
-      box-shadow: 0 0 0 2px #0f766e;
+      box-shadow: 0 0 0 2px #96411e;
       transform: scale(1.02);
     }
 
     .tile-current {
       border-color: #cbd5e1;
-      background: #f8fafc;
+      background: #fbf8f3;
       opacity: 0.65;
     }
 
@@ -2514,13 +2606,13 @@ interface CartItem {
     }
 
     .callout-icon {
-      color: #0f766e;
+      color: #96411e;
       font-size: 20px;
     }
 
     .callout-text {
       font-size: 13px;
-      color: #0f766e;
+      color: #96411e;
     }
 
     /* CANCEL TABLE MODAL */
@@ -2561,11 +2653,11 @@ interface CartItem {
     .alert-box-info {
       background: #f0fdfa;
       border-color: #99f6e4;
-      color: #0f766e;
+      color: #96411e;
     }
 
     .alert-box-info .alert-box-icon {
-      color: #0f766e;
+      color: #96411e;
     }
 
     .quick-reasons-chips {
@@ -2580,14 +2672,14 @@ interface CartItem {
       padding: 4px 10px;
       border-radius: 6px;
       border: 1px solid #cbd5e1;
-      background: #f8fafc;
+      background: #fbf8f3;
       font-size: 12px;
       cursor: pointer;
       transition: all 0.15s ease;
     }
 
     .reason-chip:hover {
-      background: #e2e8f0;
+      background: #e6dfd3;
     }
 
     .reason-chip.active {
@@ -2645,7 +2737,7 @@ interface CartItem {
     }
 
     .clean-modal-details {
-      background: #f8fafc;
+      background: #fbf8f3;
       border: 1px solid var(--border-light);
       border-radius: var(--radius-md);
       padding: 10px 14px;
@@ -2708,6 +2800,8 @@ export class WaiterComponent implements OnInit, OnDestroy {
   private orderService = inject(OrderService);
   private kitchenService = inject(KitchenService);
   private authService = inject(AuthService);
+  private reservationService = inject(ReservationService);
+  private toastService = inject(ToastService);
   private router = inject(Router);
   private cdr = inject(ChangeDetectorRef);
   private ngZone = inject(NgZone);
@@ -2720,9 +2814,12 @@ export class WaiterComponent implements OnInit, OnDestroy {
   dishes: Dish[] = [];
   readyQueueItems: KitchenQueueItem[] = [];
   readyCountMap = new Map<string | number, number>();
+  private knownReadyItemIds = new Set<number>();
+  private hasInitializedReadyTracker = false;
   private pollInterval: any = null;
 
   selectedAreaId: number | null = null;
+  selectedStatusFilter: 'ALL' | TableStatus = 'ALL';
   selectedCategoryId: number | null = null;
   searchKeyword = '';
 
@@ -2737,6 +2834,7 @@ export class WaiterComponent implements OnInit, OnDestroy {
   modalTable: DiningTable | null = null;
   guestCount = 4;
   openTableNote = '';
+  upcomingReservationWarning: { reservation: Reservation; minutesUntil: number } | null = null;
 
   // Modal clean table state
   showCleanModal = false;
@@ -2772,7 +2870,7 @@ export class WaiterComponent implements OnInit, OnDestroy {
 
   get isAdmin(): boolean {
     const role = this.authService.getRole();
-    return role === 'ROLE_MANAGER';
+    return role === 'ROLE_ADMIN';
   }
 
   ngOnInit(): void {
@@ -2955,7 +3053,21 @@ export class WaiterComponent implements OnInit, OnDestroy {
   loadKitchenReadyItems(): void {
     this.kitchenService.getKitchenQueue().subscribe({
       next: (items) => {
-        this.readyQueueItems = (items || []).filter(i => i.kitchenStatus === 'READY');
+        const readyList = (items || []).filter(i => i.kitchenStatus === 'READY');
+        if (!this.hasInitializedReadyTracker) {
+          readyList.forEach(i => { if (i.id != null) this.knownReadyItemIds.add(i.id); });
+          this.hasInitializedReadyTracker = true;
+        } else {
+          for (const item of readyList) {
+            if (item.id != null && !this.knownReadyItemIds.has(item.id)) {
+              this.knownReadyItemIds.add(item.id);
+              const tblLabel = item.tableName || item.tableNumber || 'Bàn';
+              this.toastService.success(`Món "${item.dishName}" (${tblLabel}) đã được nấu xong!`, 5000);
+            }
+          }
+        }
+
+        this.readyQueueItems = readyList;
         const map = new Map<string | number, number>();
         for (const item of this.readyQueueItems) {
           if (item.tableId != null) {
@@ -3039,7 +3151,11 @@ export class WaiterComponent implements OnInit, OnDestroy {
 
     this.menuService.getCategories().subscribe({
       next: (cats) => {
-        this.categories = cats || [];
+        const sortedCats = (cats || []).slice().sort((a, b) =>
+          (a.displayOrder ?? this.getMealCourseOrder(a.name, a.id)) -
+          (b.displayOrder ?? this.getMealCourseOrder(b.name, b.id))
+        );
+        this.categories = sortedCats;
         this.cdr.detectChanges();
       },
       error: (err) => console.error('Error loading categories:', err)
@@ -3055,15 +3171,30 @@ export class WaiterComponent implements OnInit, OnDestroy {
   }
 
   updateDisplayedAreas(): void {
-    if (this.selectedAreaId === null) {
-      this.displayedAreas = this.areas;
-    } else {
-      this.displayedAreas = this.areas.filter(a => a.id === this.selectedAreaId);
+    const baseAreas = this.selectedAreaId === null
+      ? this.areas
+      : this.areas.filter(a => a.id === this.selectedAreaId);
+
+    if (this.selectedStatusFilter === 'ALL') {
+      this.displayedAreas = baseAreas;
+      return;
     }
+
+    this.displayedAreas = baseAreas
+      .map(area => ({
+        ...area,
+        tables: (area.tables || []).filter(t => t.status === this.selectedStatusFilter)
+      }))
+      .filter(area => area.tables.length > 0);
   }
 
   selectArea(areaId: number | null): void {
     this.selectedAreaId = areaId;
+    this.updateDisplayedAreas();
+  }
+
+  selectStatusFilter(status: 'ALL' | TableStatus): void {
+    this.selectedStatusFilter = status;
     this.updateDisplayedAreas();
   }
 
@@ -3075,17 +3206,49 @@ export class WaiterComponent implements OnInit, OnDestroy {
     return table.id;
   }
 
+  private getMealCourseOrder(catName?: string, catId?: number): number {
+    const n = (catName || '').toLowerCase();
+    if (n.includes('khai vị') || catId === 1) return 1;
+    if (n.includes('salad')) return 2;
+    if (n.includes('mì') || n.includes('cơm') || n.includes('pasta') || catId === 2) return 3;
+    if (n.includes('pizza') || catId === 3) return 4;
+    if (n.includes('món chính') || n.includes('main')) return 5;
+    if (n.includes('ăn kèm') || n.includes('side')) return 6;
+    if (n.includes('tráng miệng') || catId === 5) return 7;
+    if (n.includes('đồ uống') || n.includes('nước') || catId === 4) return 8;
+    return 99;
+  }
+
   get filteredDishes(): Dish[] {
     if (!this.dishes) return [];
-    return this.dishes.filter(d => {
-      const matchCat = this.selectedCategoryId === null || d.categoryId === this.selectedCategoryId;
-      if (!matchCat) return false;
-      if (!this.searchKeyword || !this.searchKeyword.trim()) return true;
-      const term = this.searchKeyword.trim().toLowerCase();
-      const name = (d.name || '').toLowerCase();
-      const code = (d.code || ('#M0' + d.id)).toLowerCase();
-      return name.includes(term) || code.includes(term);
-    });
+    return this.dishes
+      .filter(d => {
+        const matchCat = this.selectedCategoryId === null || d.categoryId === this.selectedCategoryId;
+        if (!matchCat) return false;
+        if (!this.searchKeyword || !this.searchKeyword.trim()) return true;
+        const term = this.searchKeyword.trim().toLowerCase();
+        const name = (d.name || '').toLowerCase();
+        const code = (d.code || ('#M0' + d.id)).toLowerCase();
+        return name.includes(term) || code.includes(term);
+      })
+      .sort((a, b) => {
+        const orderA = this.getMealCourseOrder(a.categoryName, a.categoryId);
+        const orderB = this.getMealCourseOrder(b.categoryName, b.categoryId);
+        if (orderA !== orderB) return orderA - orderB;
+        return (a.id || 0) - (b.id || 0);
+      });
+  }
+
+  shouldShowCategoryDivider(index: number): boolean {
+    if (this.selectedCategoryId !== null) return false;
+    const list = this.filteredDishes;
+    if (index === 0) return list.length > 0;
+    return list[index].categoryId !== list[index - 1].categoryId;
+  }
+
+  getCategoryNameById(catId: number): string {
+    const found = this.categories?.find(c => c.id === catId);
+    return found ? found.name : 'Khác';
   }
 
   countByStatus(status: TableStatus): number {
@@ -3094,6 +3257,16 @@ export class WaiterComponent implements OnInit, OnDestroy {
 
   getTableName(table: DiningTable): string {
     return table.tableNumber || table.name || ('Bàn ' + table.id);
+  }
+
+  getCustomerHeaderLabel(): string {
+    const name = this.activeOrder?.customerName?.trim();
+    if (!name) return 'Khách vãng lai';
+    const phone = this.activeOrder?.customerPhone?.trim();
+    if (phone && phone.length >= 4) {
+      return `${name} (***${phone.slice(-4)})`;
+    }
+    return name;
   }
 
   getTableCardClass(table: DiningTable): string {
@@ -3149,12 +3322,14 @@ export class WaiterComponent implements OnInit, OnDestroy {
 
     this.selectedTable = table;
 
-    if (table.status === 'EMPTY') {
+    if (table.status === 'EMPTY' || table.status === 'RESERVED') {
       // Open Modal to seat guests
       this.modalTable = table;
       this.guestCount = Math.min(table.capacity, 4);
       this.openTableNote = '';
+      this.upcomingReservationWarning = null;
       this.showOpenModal = true;
+      this.checkUpcomingReservation(table);
     } else if (table.status === 'OCCUPIED') {
       // Clear previous table's data immediately so it doesn't linger!
       this.activeOrder = null;
@@ -3197,6 +3372,25 @@ export class WaiterComponent implements OnInit, OnDestroy {
   closeOpenModal(): void {
     this.showOpenModal = false;
     this.modalTable = null;
+    this.upcomingReservationWarning = null;
+  }
+
+  private checkUpcomingReservation(table: DiningTable): void {
+    this.reservationService.getReservations('CONFIRMED').subscribe({
+      next: (list) => {
+        const now = Date.now();
+        const match = list.find(r => {
+          if (r.tableId !== table.id) return false;
+          const diffMins = Math.round((new Date(r.reservationTime).getTime() - now) / 60000);
+          return table.status === 'RESERVED' || (diffMins <= 30 && diffMins >= -60);
+        });
+        if (match && this.modalTable?.id === table.id) {
+          const diffMins = Math.round((new Date(match.reservationTime).getTime() - now) / 60000);
+          this.upcomingReservationWarning = { reservation: match, minutesUntil: diffMins };
+          this.cdr.detectChanges();
+        }
+      }
+    });
   }
 
   confirmOpenTable(): void {

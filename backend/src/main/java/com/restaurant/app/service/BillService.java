@@ -13,5 +13,7 @@ public interface BillService {
     BillResponse getBillById(Long billId);
     BillResponse getBillByOrderId(Long orderId);
     List<BillResponse> getAllBills();
+    List<BillResponse> getRecentTodayBills();
+    List<BillResponse> getBillsByCustomerId(Long customerId);
 }
 

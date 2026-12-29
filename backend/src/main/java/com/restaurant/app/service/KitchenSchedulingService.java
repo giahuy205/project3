@@ -216,7 +216,7 @@ public class KitchenSchedulingService {
                 : "";
         String dName = item.getDish().getName() != null ? item.getDish().getName().toLowerCase() : "";
 
-        return cName.contains("khai vị") || cName.contains("appetizer") || cName.contains("starter")
+        return cName.contains("khai vị") || cName.contains("salad") || cName.contains("appetizer") || cName.contains("starter")
                 || dName.contains("salad") || dName.contains("gỏi")
                 || dName.contains("khoai tây chiên") || dName.contains("ngô chiên")
                 || dName.contains("súp") || dName.contains("soup");

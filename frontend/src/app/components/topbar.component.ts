@@ -1,4 +1,4 @@
-﻿import { Component, OnInit, OnDestroy, HostListener, inject, ChangeDetectorRef } from '@angular/core';
+import { Component, OnInit, OnDestroy, HostListener, inject, ChangeDetectorRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Router, RouterModule, NavigationEnd } from '@angular/router';
 import { filter } from 'rxjs/operators';
@@ -139,7 +139,7 @@ import { Role } from '../core/models/restaurant.models';
       width: 32px;
       height: 32px;
       border-radius: var(--radius-md);
-      background: linear-gradient(135deg, var(--primary), #0f766e);
+      background: linear-gradient(135deg, var(--primary), #96411e);
       color: #ffffff;
       display: flex;
       align-items: center;
@@ -237,7 +237,7 @@ import { Role } from '../core/models/restaurant.models';
       font-family: 'JetBrains Mono', monospace;
       font-weight: 600;
       color: var(--text-secondary);
-      background: #f8fafc;
+      background: #fbf8f3;
       padding: 4px 10px;
       border-radius: var(--radius-md);
       border: 1px solid var(--border-light);
@@ -258,7 +258,7 @@ import { Role } from '../core/models/restaurant.models';
       align-items: center;
       gap: 8px;
       padding: 3px 10px 3px 3px;
-      background: #f8fafc;
+      background: #fbf8f3;
       border-radius: var(--radius-full);
       border: 1px solid var(--border-light);
       cursor: pointer;
@@ -511,6 +511,8 @@ export class TopbarComponent implements OnInit, OnDestroy {
       this.currentBreadcrumb = role === 'ROLE_ADMIN' ? 'Sơ Đồ Bàn Ăn' : 'Sơ Đồ Bàn & POS';
     } else if (url.includes('/checkout')) {
       this.currentBreadcrumb = 'Quầy Thu Ngân & Bill';
+    } else if (url.includes('/staff-bills')) {
+      this.currentBreadcrumb = 'Hóa Đơn Trong Ngày';
     } else if (url.includes('/reservations') || url.includes('/booking')) {
       this.currentBreadcrumb = 'Sổ Đặt Bàn Trước';
     } else if (url.includes('/ready-items')) {
@@ -522,6 +524,8 @@ export class TopbarComponent implements OnInit, OnDestroy {
         this.currentBreadcrumb = 'Khách Hàng & Điểm';
       } else if (url.includes('tab=STAFF')) {
         this.currentBreadcrumb = role === 'ROLE_ADMIN' ? 'Quản Lý Nhân Sự' : 'Nhân Viên Chi Nhánh';
+      } else if (url.includes('tab=BILLS')) {
+        this.currentBreadcrumb = 'Lịch Sử Hóa Đơn';
       } else if (url.includes('tab=REPORTS')) {
         this.currentBreadcrumb = 'Báo Cáo Doanh Thu';
       } else if (url.includes('tab=TABLES')) {

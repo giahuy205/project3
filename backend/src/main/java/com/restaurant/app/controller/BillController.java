@@ -58,10 +58,17 @@ public class BillController {
     }
 
     @GetMapping
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'STAFF')")
-    @Operation(summary = "Lấy danh sách tất cả hóa đơn đã thanh toán")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+    @Operation(summary = "Lấy danh sách tất cả hóa đơn đã thanh toán (Admin & Quản lý)")
     public ResponseEntity<ApiResponse<List<BillResponse>>> getAllBills() {
         return ResponseEntity.ok(ApiResponse.ok(billService.getAllBills()));
+    }
+
+    @GetMapping("/recent-today")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'STAFF')")
+    @Operation(summary = "Lấy tối đa 20 hóa đơn gần nhất trong ngày (Nhân viên)")
+    public ResponseEntity<ApiResponse<List<BillResponse>>> getRecentTodayBills() {
+        return ResponseEntity.ok(ApiResponse.ok(billService.getRecentTodayBills()));
     }
 }
 

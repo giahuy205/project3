@@ -18,9 +18,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.time.LocalTime;
 import java.time.OffsetDateTime;
-import java.time.ZoneOffset;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -289,7 +288,7 @@ public class OrderService {
 
         order.setStatus(OrderStatus.CANCELLED);
         if (reason != null && !reason.trim().isEmpty()) {
-            order.setNote((order.getNote() != null ? order.getNote() + " | " : "") + "Lý do hủy: " + reason.trim());
+            order.setNotes((order.getNotes() != null ? order.getNotes() + " | " : "") + "Lý do hủy: " + reason.trim());
         }
         orderRepository.save(order);
 
@@ -369,11 +368,17 @@ public class OrderService {
 
     private synchronized String generateOrderCode() {
         String dateStr = LocalDate.now().format(DateTimeFormatter.ofPattern("yyyyMMdd"));
-        OffsetDateTime startOfDay = LocalDate.now().atStartOfDay().atOffset(ZoneOffset.UTC);
-        OffsetDateTime endOfDay = LocalDate.now().atTime(LocalTime.MAX).atOffset(ZoneOffset.UTC);
+        ZoneId zone = ZoneId.systemDefault();
+        OffsetDateTime startOfDay = LocalDate.now().atStartOfDay(zone).toOffsetDateTime();
+        OffsetDateTime endOfDay = LocalDate.now().plusDays(1).atStartOfDay(zone).minusNanos(1).toOffsetDateTime();
 
-        long count = orderRepository.countByCreatedAtBetween(startOfDay, endOfDay) + 1;
-        return String.format("ORD-%s-%04d", dateStr, count);
+        long seq = orderRepository.countByCreatedAtBetween(startOfDay, endOfDay) + 1;
+        String candidate = String.format("ORD-%s-%04d", dateStr, seq);
+        while (orderRepository.existsByOrderCode(candidate)) {
+            seq++;
+            candidate = String.format("ORD-%s-%04d", dateStr, seq);
+        }
+        return candidate;
     }
 
     public void notifyTableUpdate() {

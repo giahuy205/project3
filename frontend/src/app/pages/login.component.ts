@@ -1,23 +1,36 @@
-﻿import { Component, inject } from '@angular/core';
+import { Component, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Router } from '@angular/router';
+import { Router, RouterModule } from '@angular/router';
 import { AuthService } from '../core/services/auth.service';
 
 @Component({
   selector: 'app-login',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, RouterModule],
   template: `
-    <div class="login-page">
-      <div class="login-card">
-        <!-- Brand Header -->
-        <div class="card-header">
-          <div class="brand-logo">
-            <span class="material-symbols-outlined">restaurant</span>
+    <div class="login-shell">
+      <!-- Top Bar (matching Customer Portal layout) -->
+      <header class="portal-header">
+        <div class="header-inner">
+          <a routerLink="/" class="brand-link">
+            <span class="brand-title-serif">NOM NOM</span>
+            <small>CỔNG NHÂN VIÊN</small>
+          </a>
+          <div class="header-actions">
+            <a routerLink="/" class="btn-ghost">
+              <span class="material-symbols-outlined">home</span>
+              <span>Trang chủ</span>
+            </a>
           </div>
-          <h2 class="title">Nom Nom Hub</h2>
-          <p class="subtitle">Hệ Thống Quản Lý & Vận Hành Nhà Hàng Nom Nom</p>
+        </div>
+      </header>
+
+      <div class="login-page">
+        <div class="login-card">
+          <!-- Card Header -->
+        <div class="card-header">
+          <h2 class="title">Đăng Nhập Nhân Viên</h2>
         </div>
 
         <!-- Error Alert -->
@@ -116,42 +129,108 @@ import { AuthService } from '../core/services/auth.service';
         </div>
       </div>
     </div>
+    </div>
   `,
   styles: [`
-    .login-page {
+    .login-shell {
       min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      background: #fbf8f3;
+    }
+
+    .portal-header {
+      background: rgba(251, 248, 243, 0.95);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid #e6dfd3;
+      position: sticky;
+      top: 0;
+      z-index: 50;
+    }
+
+    .header-inner {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 14px 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .brand-link {
+      display: flex;
+      flex-direction: column;
+      text-decoration: none;
+      color: #221d1a;
+    }
+
+    .brand-title-serif {
+      font-family: 'Playfair Display', Georgia, serif;
+      font-size: 1.35rem;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      line-height: 1;
+    }
+
+    .brand-link small {
+      display: block;
+      font-size: 0.65rem;
+      letter-spacing: 0.18em;
+      color: #7c7067;
+      margin-top: 4px;
+      font-weight: 600;
+    }
+
+    .btn-ghost {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 14px;
+      border-radius: 8px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      text-decoration: none;
+      border: 1px solid #d5cbbd;
+      background: #fbf8f3;
+      color: #221d1a;
+    }
+    .btn-ghost:hover { background: #f3ede2; }
+    .btn-ghost .material-symbols-outlined { font-size: 18px; }
+
+    .login-page {
+      flex: 1;
       display: flex;
       align-items: center;
       justify-content: center;
-      background: radial-gradient(circle at 50% 10%, #e0f2fe 0%, #f8fafc 60%);
-      padding: 24px;
+      background: radial-gradient(circle at 50% 10%, #f3ede2 0%, #fbf8f3 65%);
+      padding: 20px 20px 32px;
     }
 
     .login-card {
       width: 100%;
       max-width: 440px;
       background: var(--bg-surface);
-      border-radius: var(--radius-lg);
-      padding: 36px 32px;
-      box-shadow: 0 20px 25px -5px rgba(15, 23, 42, 0.08), 0 8px 10px -6px rgba(15, 23, 42, 0.05);
+      border-radius: 16px;
+      padding: 28px;
+      box-shadow: 0 20px 25px -5px rgba(34, 29, 26, 0.08), 0 8px 10px -6px rgba(34, 29, 26, 0.05);
       border: 1px solid var(--border-light);
     }
 
     .card-header {
       text-align: center;
-      margin-bottom: 28px;
+      margin-bottom: 18px;
     }
 
     .brand-logo {
       width: 56px;
       height: 56px;
       border-radius: var(--radius-md);
-      background: linear-gradient(135deg, var(--primary), #0f766e);
+      background: linear-gradient(135deg, var(--primary), #96411e);
       color: #ffffff;
       display: flex;
       align-items: center;
       justify-content: center;
-      margin: 0 auto 16px;
+      margin: 0 auto 14px;
       box-shadow: 0 8px 16px var(--primary-glow);
     }
 

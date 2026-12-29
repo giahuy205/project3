@@ -45,5 +45,16 @@ public class CustomerController {
             @Valid @RequestBody CustomerRequest request) {
         return ResponseEntity.ok(ApiResponse.ok("Lưu thông tin khách hàng thành công!", customerService.createOrUpdateCustomer(request)));
     }
+
+    @PatchMapping("/{id}/toggle-active")
+    @org.springframework.security.access.prepost.PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+    @Operation(summary = "Khóa hoặc mở khóa tài khoản khách hàng (Admin/Manager không được xóa khách hàng)")
+    public ResponseEntity<ApiResponse<CustomerResponse>> toggleActive(@PathVariable Long id) {
+        CustomerResponse updated = customerService.toggleActive(id);
+        String msg = Boolean.TRUE.equals(updated.getIsActive())
+                ? "Đã mở khóa tài khoản khách hàng!"
+                : "Đã tắt (khóa) tài khoản khách hàng!";
+        return ResponseEntity.ok(ApiResponse.ok(msg, updated));
+    }
 }
 

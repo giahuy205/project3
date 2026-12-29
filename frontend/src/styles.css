@@ -1,31 +1,31 @@
 @import '@angular/cdk/overlay-prebuilt.css';
 
 :root {
-  /* Brand Palette */
-  --primary: #0d9488;          /* Emerald/Teal 600 */
-  --primary-hover: #0f766e;    /* Teal 700 */
-  --primary-light: #ccfbf1;    /* Teal 100 */
-  --primary-glow: rgba(13, 148, 136, 0.25);
+  /* Brand Palette — Pizza 4P's Warm Artisanal Theme */
+  --primary: #b4532a;          /* Terracotta / Wood-fired Oven */
+  --primary-hover: #96411e;    /* Deep Terracotta */
+  --primary-light: #faece5;    /* Soft Terracotta Tint */
+  --primary-glow: rgba(180, 83, 42, 0.22);
 
-  --navy: #0f172a;             /* Slate 900 */
-  --navy-light: #1e293b;       /* Slate 800 */
-  --navy-subtle: #334155;      /* Slate 700 */
+  --navy: #221d1a;             /* Espresso Charcoal */
+  --navy-light: #352d28;       /* Warm Dark Roast */
+  --navy-subtle: #574c45;      /* Muted Bark */
 
   /* Surface & Background */
-  --bg-app: #f8fafc;           /* Slate 50 */
+  --bg-app: #fbf8f3;           /* Warm Cream Linen */
   --bg-surface: #ffffff;
   --bg-card: #ffffff;
-  --bg-muted: #f1f5f9;         /* Slate 100 */
+  --bg-muted: #f3ede2;         /* Warm Sand */
 
   /* Text & Typography */
-  --text-primary: #0f172a;
-  --text-secondary: #475569;   /* Slate 600 */
-  --text-muted: #94a3b8;       /* Slate 400 */
+  --text-primary: #221d1a;
+  --text-secondary: #5c534c;
+  --text-muted: #93887f;
   --text-inverse: #ffffff;
 
   /* Borders & Dividers */
-  --border-light: #e2e8f0;     /* Slate 200 */
-  --border-focus: #0d9488;
+  --border-light: #e6dfd3;     /* Warm Parchment Border */
+  --border-focus: #b4532a;
 
   /* Status Colors */
   --status-empty: #10b981;        /* Green 500 */

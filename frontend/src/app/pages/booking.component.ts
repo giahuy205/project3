@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterModule } from '@angular/router';
 import { ReservationService, Reservation, CreateReservationDto } from '../core/services/reservation.service';
+import { CustomerService } from '../core/services/customer.service';
 
 @Component({
   selector: 'app-booking',
@@ -234,7 +235,7 @@ import { ReservationService, Reservation, CreateReservationDto } from '../core/s
   styles: [`
     .booking-page {
       min-height: 100vh;
-      background: linear-gradient(135deg, #0f172a 0%, #1e293b 60%, #0d9488 100%);
+      background: linear-gradient(135deg, #221d1a 0%, #1e293b 60%, #b4532a 100%);
       display: flex;
       flex-direction: column;
       font-family: 'Inter', system-ui, -apple-system, sans-serif;
@@ -269,7 +270,7 @@ import { ReservationService, Reservation, CreateReservationDto } from '../core/s
       width: 48px;
       height: 48px;
       border-radius: 12px;
-      background: linear-gradient(135deg, #0d9488, #0f766e);
+      background: linear-gradient(135deg, #b4532a, #96411e);
       display: flex;
       align-items: center;
       justify-content: center;
@@ -319,7 +320,7 @@ import { ReservationService, Reservation, CreateReservationDto } from '../core/s
       gap: 6px;
       padding: 6px 14px;
       border-radius: 999px;
-      background: #0d9488;
+      background: #b4532a;
       color: #ffffff;
       text-decoration: none;
       font-size: 0.8125rem;
@@ -328,7 +329,7 @@ import { ReservationService, Reservation, CreateReservationDto } from '../core/s
     }
 
     .btn-staff-login:hover {
-      background: #0f766e;
+      background: #96411e;
       transform: translateY(-1px);
     }
 
@@ -365,7 +366,7 @@ import { ReservationService, Reservation, CreateReservationDto } from '../core/s
       font-weight: 700;
       text-transform: uppercase;
       letter-spacing: 0.06em;
-      color: #0d9488;
+      color: #b4532a;
       background: #ccfbf1;
       padding: 4px 12px;
       border-radius: 999px;
@@ -375,7 +376,7 @@ import { ReservationService, Reservation, CreateReservationDto } from '../core/s
     .card-hero h2 {
       font-size: 1.625rem;
       font-weight: 800;
-      color: #0f172a;
+      color: #221d1a;
       margin: 0 0 6px;
     }
 
@@ -420,7 +421,7 @@ import { ReservationService, Reservation, CreateReservationDto } from '../core/s
 
     .label-icon {
       font-size: 18px;
-      color: #0d9488;
+      color: #b4532a;
     }
 
     .req {
@@ -430,18 +431,18 @@ import { ReservationService, Reservation, CreateReservationDto } from '../core/s
     .form-control {
       width: 100%;
       padding: 10px 14px;
-      border: 1.5px solid #e2e8f0;
+      border: 1.5px solid #e6dfd3;
       border-radius: 10px;
       font-size: 0.9375rem;
-      color: #0f172a;
-      background: #f8fafc;
+      color: #221d1a;
+      background: #fbf8f3;
       transition: all 0.2s;
       box-sizing: border-box;
     }
 
     .form-control:focus {
       outline: none;
-      border-color: #0d9488;
+      border-color: #b4532a;
       background: #ffffff;
       box-shadow: 0 0 0 3px rgba(13, 148, 136, 0.15);
     }
@@ -450,9 +451,9 @@ import { ReservationService, Reservation, CreateReservationDto } from '../core/s
       display: flex;
       align-items: center;
       justify-content: space-between;
-      border: 1.5px solid #e2e8f0;
+      border: 1.5px solid #e6dfd3;
       border-radius: 10px;
-      background: #f8fafc;
+      background: #fbf8f3;
       padding: 4px;
     }
 
@@ -462,7 +463,7 @@ import { ReservationService, Reservation, CreateReservationDto } from '../core/s
       border: none;
       background: #ffffff;
       border-radius: 8px;
-      color: #0f172a;
+      color: #221d1a;
       display: flex;
       align-items: center;
       justify-content: center;
@@ -472,7 +473,7 @@ import { ReservationService, Reservation, CreateReservationDto } from '../core/s
     }
 
     .btn-counter:hover:not(:disabled) {
-      background: #0d9488;
+      background: #b4532a;
       color: #ffffff;
     }
 
@@ -484,7 +485,7 @@ import { ReservationService, Reservation, CreateReservationDto } from '../core/s
     .guest-number {
       font-size: 1rem;
       font-weight: 700;
-      color: #0f172a;
+      color: #221d1a;
     }
 
     .info-alert {
@@ -501,7 +502,7 @@ import { ReservationService, Reservation, CreateReservationDto } from '../core/s
 
     .info-alert .material-symbols-outlined {
       font-size: 20px;
-      color: #0d9488;
+      color: #b4532a;
       flex-shrink: 0;
     }
 
@@ -523,7 +524,7 @@ import { ReservationService, Reservation, CreateReservationDto } from '../core/s
       align-items: center;
       justify-content: center;
       gap: 8px;
-      background: linear-gradient(135deg, #0d9488, #0f766e);
+      background: linear-gradient(135deg, #b4532a, #96411e);
       color: #ffffff;
       border: none;
       padding: 14px 20px;
@@ -571,7 +572,7 @@ import { ReservationService, Reservation, CreateReservationDto } from '../core/s
     .success-container h2 {
       font-size: 1.75rem;
       font-weight: 800;
-      color: #0f172a;
+      color: #221d1a;
       margin: 0 0 6px;
     }
 
@@ -582,7 +583,7 @@ import { ReservationService, Reservation, CreateReservationDto } from '../core/s
     }
 
     .ticket-card {
-      background: #f8fafc;
+      background: #fbf8f3;
       border: 1.5px dashed #cbd5e1;
       border-radius: 14px;
       padding: 20px;
@@ -606,14 +607,14 @@ import { ReservationService, Reservation, CreateReservationDto } from '../core/s
 
     .t-value {
       font-weight: 600;
-      color: #0f172a;
+      color: #221d1a;
     }
 
     .t-value.highlight {
       font-family: 'JetBrains Mono', monospace;
       font-size: 1.125rem;
       font-weight: 800;
-      color: #0d9488;
+      color: #b4532a;
     }
 
     .status-pill {
@@ -650,9 +651,9 @@ import { ReservationService, Reservation, CreateReservationDto } from '../core/s
       align-items: center;
       gap: 6px;
       padding: 10px 18px;
-      border: 1.5px solid #0d9488;
+      border: 1.5px solid #b4532a;
       background: #ffffff;
-      color: #0d9488;
+      color: #b4532a;
       border-radius: 10px;
       font-size: 0.875rem;
       font-weight: 700;
@@ -669,7 +670,7 @@ import { ReservationService, Reservation, CreateReservationDto } from '../core/s
       align-items: center;
       gap: 6px;
       padding: 10px 18px;
-      background: #0f172a;
+      background: #221d1a;
       color: #ffffff;
       border-radius: 10px;
       text-decoration: none;
@@ -705,6 +706,7 @@ import { ReservationService, Reservation, CreateReservationDto } from '../core/s
 })
 export class BookingComponent implements OnInit {
   private resService = inject(ReservationService);
+  private customerService = inject(CustomerService);
 
   formData: CreateReservationDto = {
     customerName: '',
@@ -729,6 +731,12 @@ export class BookingComponent implements OnInit {
     const defaultTime = new Date(now.getTime() + 2 * 60 * 60 * 1000);
     this.minDateTime = this.formatDateTimeLocal(now);
     this.bookingDateTime = this.formatDateTimeLocal(defaultTime);
+
+    const loggedCustomer = this.customerService.getStoredCustomer();
+    if (loggedCustomer) {
+      this.formData.customerName = loggedCustomer.fullName;
+      this.formData.phone = loggedCustomer.phone || '';
+    }
   }
 
   private formatDateTimeLocal(d: Date): string {

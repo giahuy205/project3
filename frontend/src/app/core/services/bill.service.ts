@@ -55,6 +55,7 @@ export interface BillResponse {
   paymentMethod: PaymentMethod;
   paymentStatus: string;
   createdAt: string;
+  items?: any[];
 }
 
 @Injectable({
@@ -82,6 +83,12 @@ export class BillService {
 
   getAllBills(): Observable<BillResponse[]> {
     return this.http.get<ApiResponse<BillResponse[]>>('/api/bills').pipe(
+      map(res => res.data || [])
+    );
+  }
+
+  getRecentTodayBills(): Observable<BillResponse[]> {
+    return this.http.get<ApiResponse<BillResponse[]>>('/api/bills/recent-today').pipe(
       map(res => res.data || [])
     );
   }

@@ -1,4 +1,4 @@
-﻿import { Component, OnInit, inject, ChangeDetectorRef } from '@angular/core';
+import { Component, OnInit, inject, ChangeDetectorRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -9,6 +9,8 @@ import { CustomerService } from '../core/services/customer.service';
 import { UserService } from '../core/services/user.service';
 import { AuthService } from '../core/services/auth.service';
 import { OrderService } from '../core/services/order.service';
+import { BillService, BillResponse } from '../core/services/bill.service';
+import { ReportService, ReportSummary } from '../core/services/report.service';
 import { Category, DiningTable, Dish, DishStatus, Customer, TableStatus, UserResponse, Role, Order, OrderItem, KitchenStatus } from '../core/models/restaurant.models';
 
 @Component({
@@ -138,33 +140,180 @@ import { Category, DiningTable, Dish, DishStatus, Customer, TableStatus, UserRes
         </div>
       </div>
 
+      <!-- Pinned Headbar for MENU, CUSTOMERS, REPORTS, BILLS, STAFF (Matching Sơ đồ bàn) -->
+      <div *ngIf="activeTab !== 'TABLES'" class="pinned-header-wrapper">
+        <!-- MENU Headbar (1 Row) -->
+        <div *ngIf="activeTab === 'MENU'" class="control-header">
+          <div class="header-left-group">
+            <span class="tab-head-title">
+              <span class="material-symbols-outlined">restaurant_menu</span>
+              <span>Thực Đơn</span>
+            </span>
+          </div>
+          <div class="header-right-group">
+            <div class="pill-select-wrap">
+              <span class="material-symbols-outlined pill-ico">category</span>
+              <select [(ngModel)]="selectedMenuCategoryId" class="pill-select" title="Lọc theo danh mục món ăn">
+                <option [ngValue]="null">Tất cả danh mục</option>
+                <option *ngFor="let c of categories" [ngValue]="c.id">{{ c.name }}</option>
+              </select>
+            </div>
+            <div class="pill-search-wrap">
+              <span class="material-symbols-outlined">search</span>
+              <input type="text" [(ngModel)]="menuSearch" placeholder="Tìm tên món, mã món..." />
+            </div>
+            <button type="button" class="btn btn-primary btn-pill-act" (click)="openAddDishModal()" title="Thêm món ăn mới">
+              <span class="material-symbols-outlined icon-nano">add</span>
+              <span>Thêm mới</span>
+            </button>
+            <button type="button" class="btn-refresh-pill" (click)="loadDishes()" [disabled]="isLoadingDishes" title="Làm mới danh sách món">
+              <span class="material-symbols-outlined icon-nano" [class.spin]="isLoadingDishes">refresh</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- CUSTOMERS Headbar (1 Row) -->
+        <div *ngIf="activeTab === 'CUSTOMERS'" class="control-header">
+          <div class="header-left-group">
+            <span class="tab-head-title">
+              <span class="material-symbols-outlined">loyalty</span>
+              <span>Khách Hàng</span>
+            </span>
+          </div>
+          <div class="header-right-group">
+            <span class="pill-count-badge">Tổng: <b>{{ customers.length }}</b> khách</span>
+            <div class="pill-search-wrap">
+              <span class="material-symbols-outlined">search</span>
+              <input type="text" [(ngModel)]="customerKeyword" (ngModelChange)="searchCustomers()" placeholder="Tìm SĐT hoặc tên khách..." />
+            </div>
+            <button type="button" class="btn btn-primary btn-pill-act" (click)="openAddCustomerModal()" title="Thêm khách hàng thân thiết mới">
+              <span class="material-symbols-outlined icon-nano">person_add</span>
+              <span>Thêm mới</span>
+            </button>
+            <button type="button" class="btn-refresh-pill" (click)="searchCustomers()" title="Làm mới danh sách">
+              <span class="material-symbols-outlined icon-nano">refresh</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- REPORTS Headbar (1 Row) -->
+        <div *ngIf="activeTab === 'REPORTS'" class="control-header">
+          <div class="header-left-group">
+            <span class="tab-head-title">
+              <span class="material-symbols-outlined">monitoring</span>
+              <span>Báo Cáo</span>
+            </span>
+          </div>
+          <div class="header-right-group">
+            <div class="preset-pills">
+              <button type="button" class="preset-pill" [class.active]="reportPreset === 'TODAY'" (click)="applyReportPreset('TODAY')">Hôm nay</button>
+              <button type="button" class="preset-pill" [class.active]="reportPreset === '7D'" (click)="applyReportPreset('7D')">7 ngày</button>
+              <button type="button" class="preset-pill" [class.active]="reportPreset === '30D'" (click)="applyReportPreset('30D')">30 ngày</button>
+            </div>
+            <div class="pill-date-group">
+              <span class="date-lbl">Từ</span>
+              <input type="date" [(ngModel)]="reportFrom" (change)="onReportDateChange()" class="pill-date-bare" title="Từ ngày" />
+            </div>
+            <div class="pill-date-group">
+              <span class="date-lbl">Đến</span>
+              <input type="date" [(ngModel)]="reportTo" (change)="onReportDateChange()" class="pill-date-bare" title="Đến ngày" />
+            </div>
+            <button type="button" class="btn-refresh-pill" (click)="loadReport()" [disabled]="isLoadingReport" title="Làm mới báo cáo">
+              <span class="material-symbols-outlined icon-nano" [class.spin]="isLoadingReport">refresh</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- BILLS Headbar (Row 1 + Sub Filter Row) -->
+        <ng-container *ngIf="activeTab === 'BILLS'">
+          <div class="control-header">
+            <div class="header-left-group">
+              <span class="tab-head-title">
+                <span class="material-symbols-outlined">receipt_long</span>
+                <span>Lịch Sử Hóa Đơn</span>
+              </span>
+            </div>
+            <div class="header-right-group">
+              <span class="pill-count-badge"><b>{{ filteredBills.length }}</b> hóa đơn</span>
+              <div class="pill-search-wrap">
+                <span class="material-symbols-outlined">search</span>
+                <input type="text" [(ngModel)]="billSearch" placeholder="Tìm mã HĐ, bàn, khách, SĐT..." />
+              </div>
+              <button type="button" class="btn-refresh-pill" (click)="loadAllBills()" [disabled]="isLoadingBills" title="Làm mới danh sách hóa đơn">
+                <span class="material-symbols-outlined icon-nano" [class.spin]="isLoadingBills">refresh</span>
+              </button>
+            </div>
+          </div>
+          <div class="sub-filter-row">
+            <div class="pill-date-group">
+              <span class="date-lbl">Từ</span>
+              <input type="date" [(ngModel)]="billFromDate" class="pill-date-bare" title="Từ ngày" />
+            </div>
+            <div class="pill-date-group">
+              <span class="date-lbl">Đến</span>
+              <input type="date" [(ngModel)]="billToDate" class="pill-date-bare" title="Đến ngày" />
+            </div>
+            <div class="pill-select-wrap">
+              <span class="material-symbols-outlined pill-ico">payments</span>
+              <select [(ngModel)]="billPaymentFilter" class="pill-select" title="Lọc phương thức thanh toán">
+                <option value="ALL">Tất cả phương thức</option>
+                <option value="CASH">Tiền mặt</option>
+                <option value="TRANSFER">Chuyển khoản / QR</option>
+                <option value="POS">Quẹt thẻ (POS)</option>
+              </select>
+            </div>
+          </div>
+        </ng-container>
+
+        <!-- STAFF Headbar (1 Row) -->
+        <div *ngIf="activeTab === 'STAFF'" class="control-header">
+          <div class="header-left-group">
+            <span class="tab-head-title">
+              <span class="material-symbols-outlined">badge</span>
+              <span>{{ isAdmin ? 'Quản Lý Nhân Sự' : 'Nhân Viên Chi Nhánh' }}</span>
+            </span>
+          </div>
+          <div class="header-right-group">
+            <span class="pill-count-badge"><b>{{ filteredStaffUsers.length }}</b> nhân sự</span>
+            <div class="pill-select-wrap">
+              <span class="material-symbols-outlined pill-ico">admin_panel_settings</span>
+              <select [(ngModel)]="staffRoleFilter" class="pill-select">
+                <option value="">Tất cả vai trò</option>
+                <option value="ROLE_ADMIN">Quản Trị Viên</option>
+                <option value="ROLE_MANAGER">Quản Lý</option>
+                <option value="ROLE_STAFF">Phục Vụ</option>
+                <option value="ROLE_CHEF">Đầu Bếp</option>
+              </select>
+            </div>
+            <div class="pill-select-wrap">
+              <span class="material-symbols-outlined pill-ico">toggle_on</span>
+              <select [(ngModel)]="staffStatusFilter" class="pill-select">
+                <option value="">Tất cả trạng thái</option>
+                <option value="true">Đang hoạt động</option>
+                <option value="false">Đã khoá</option>
+              </select>
+            </div>
+            <div class="pill-search-wrap">
+              <span class="material-symbols-outlined">search</span>
+              <input type="text" [(ngModel)]="staffSearch" placeholder="Tìm tên, username, SĐT..." />
+            </div>
+            <button *ngIf="isAdmin" type="button" class="btn btn-primary-staff btn-pill-act" (click)="openAddUserModal()">
+              <span class="material-symbols-outlined icon-nano">person_add</span>
+              <span>Thêm mới</span>
+            </button>
+            <button type="button" class="btn-refresh-pill" (click)="loadStaffUsers()" [disabled]="isLoadingStaff" title="Tải lại danh sách">
+              <span class="material-symbols-outlined icon-nano" [class.spin]="isLoadingStaff">refresh</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
       <!-- Main Content Area -->
-      <main class="admin-content" [class.no-top-pad]="activeTab === 'TABLES'">
+      <main class="admin-content no-top-pad">
         <!-- ========================================== -->
         <!-- TAB 1: MENU MANAGEMENT                    -->
         <!-- ========================================== -->
         <div *ngIf="activeTab === 'MENU'" class="tab-panel">
-          <div class="panel-top">
-            <div>
-              <h3>Danh Sách Thực Đơn Món Ăn</h3>
-              <p class="panel-sub">Quản lý món ăn, giá bán và trạng thái còn hàng/hết hàng theo thời gian thực</p>
-            </div>
-            <div class="panel-actions">
-              <input
-                type="text"
-                [(ngModel)]="menuSearch"
-                placeholder="Tìm tên món, mã món..."
-                class="search-input"
-              />
-              <button class="btn btn-outline btn-icon" (click)="loadDishes()" [disabled]="isLoadingDishes" title="Làm mới danh sách món">
-                <span class="material-symbols-outlined" [class.spin]="isLoadingDishes">refresh</span>
-              </button>
-              <button class="btn btn-primary" (click)="openAddDishModal()" title="Thêm món ăn mới vào thực đơn">
-                <span class="material-symbols-outlined icon-nano">add</span>
-                <span>Thêm Món</span>
-              </button>
-            </div>
-          </div>
 
           <!-- Loading Spinner -->
           <div *ngIf="isLoadingDishes" class="loading-state">
@@ -177,27 +326,41 @@ import { Category, DiningTable, Dish, DishStatus, Customer, TableStatus, UserRes
             <table class="data-table">
               <thead>
                 <tr>
-                  <th>Mã món</th>
-                  <th>Tên món ăn</th>
-                  <th>Danh mục</th>
-                  <th>Đơn giá</th>
-                  <th>Trạm nấu</th>
-                  <th>Thời gian</th>
-                  <th>Trạng thái</th>
-                  <th class="text-right">Hành động</th>
+                  <th class="sortable-th" (click)="toggleMenuSort('id')" title="Bấm để sắp xếp theo Mã món">
+                    <span class="th-sort-wrap">Mã món <span class="material-symbols-outlined sort-ico" [class.active]="menuSortField === 'id'">{{ getSortIcon('id') }}</span></span>
+                  </th>
+                  <th class="sortable-th" (click)="toggleMenuSort('name')" title="Bấm để sắp xếp A-Z / Z-A">
+                    <span class="th-sort-wrap">Tên món ăn <span class="material-symbols-outlined sort-ico" [class.active]="menuSortField === 'name'">{{ getSortIcon('name') }}</span></span>
+                  </th>
+                  <th class="sortable-th" (click)="toggleMenuSort('category')" title="Bấm để sắp xếp theo Danh mục">
+                    <span class="th-sort-wrap">Danh mục <span class="material-symbols-outlined sort-ico" [class.active]="menuSortField === 'category'">{{ getSortIcon('category') }}</span></span>
+                  </th>
+                  <th class="text-right sortable-th" (click)="toggleMenuSort('price')" title="Bấm để sắp xếp theo Đơn giá">
+                    <span class="th-sort-wrap th-sort-right">Đơn giá <span class="material-symbols-outlined sort-ico" [class.active]="menuSortField === 'price'">{{ getSortIcon('price') }}</span></span>
+                  </th>
+                  <th class="text-center sortable-th" (click)="toggleMenuSort('station')" title="Bấm để sắp xếp theo Trạm nấu">
+                    <span class="th-sort-wrap th-sort-center">Trạm nấu <span class="material-symbols-outlined sort-ico" [class.active]="menuSortField === 'station'">{{ getSortIcon('station') }}</span></span>
+                  </th>
+                  <th class="text-center sortable-th" (click)="toggleMenuSort('prepTime')" title="Bấm để sắp xếp theo Thời gian">
+                    <span class="th-sort-wrap th-sort-center">Thời gian <span class="material-symbols-outlined sort-ico" [class.active]="menuSortField === 'prepTime'">{{ getSortIcon('prepTime') }}</span></span>
+                  </th>
+                  <th class="text-center sortable-th" (click)="toggleMenuSort('status')" title="Bấm để sắp xếp theo Trạng thái">
+                    <span class="th-sort-wrap th-sort-center">Trạng thái <span class="material-symbols-outlined sort-ico" [class.active]="menuSortField === 'status'">{{ getSortIcon('status') }}</span></span>
+                  </th>
+                  <th class="text-center">Hành động</th>
                 </tr>
               </thead>
               <tbody>
                 <tr *ngFor="let dish of filteredDishes">
                   <td class="font-mono text-muted">{{ dish.code || ('#M0' + dish.id) }}</td>
-                  <td class="font-bold text-navy">{{ dish.name }}</td>
+                  <td class="font-bold text-navy col-wrap">{{ dish.name }}</td>
                   <td>{{ dish.categoryName || 'Món chính' }}</td>
-                  <td class="font-bold text-primary">{{ dish.price | number:'1.0-0' }} đ</td>
-                  <td>
+                  <td class="text-right font-bold text-primary">{{ dish.price | number:'1.0-0' }} đ</td>
+                  <td class="text-center">
                     <span class="badge-station">{{ getStationLabel(dish.station) }}</span>
                   </td>
-                  <td>{{ dish.preparationTime || dish.estimatedPrepTime || 15 }} phút</td>
-                  <td>
+                  <td class="text-center">{{ dish.preparationTime || dish.estimatedPrepTime || 15 }} phút</td>
+                  <td class="text-center">
                     <select
                       class="dish-status-select"
                       [ngClass]="getDishStatusClass(dish)"
@@ -210,45 +373,16 @@ import { Category, DiningTable, Dish, DishStatus, Customer, TableStatus, UserRes
                       <option value="OUT_OF_STOCK">🔴 Hết món</option>
                     </select>
                   </td>
-                  <td class="text-right">
-                    <div class="action-btn-group">
-                      <button
-                        *ngIf="getDishStatus(dish) !== 'AVAILABLE'"
-                        type="button"
-                        class="btn btn-xs btn-outline-success"
-                        (click)="onDishStatusChange(dish, 'AVAILABLE')"
-                        title="Mở phục vụ lại món này"
-                      >
-                        Mở bán
-                      </button>
-                      <button
-                        *ngIf="getDishStatus(dish) === 'AVAILABLE'"
-                        type="button"
-                        class="btn btn-xs btn-outline-warning"
-                        (click)="onDishStatusChange(dish, 'SUSPENDED')"
-                        title="Tạm ngưng phục vụ món này"
-                      >
-                        Tạm ngưng
-                      </button>
-                      <button
-                        type="button"
-                        class="btn btn-xs btn-edit-table"
-                        (click)="openEditDishModal(dish)"
-                        title="Chỉnh sửa thông tin món ăn"
-                      >
-                        <span class="material-symbols-outlined icon-nano">edit</span>
-                        <span>Sửa</span>
-                      </button>
-                      <button
-                        type="button"
-                        class="btn btn-xs btn-delete-table"
-                        (click)="confirmDeleteDish(dish)"
-                        title="Xóa món này khỏi thực đơn"
-                      >
-                        <span class="material-symbols-outlined icon-nano">delete</span>
-                        <span>Xóa</span>
-                      </button>
-                    </div>
+                  <td class="text-center">
+                    <button
+                      type="button"
+                      class="btn btn-xs btn-edit-table"
+                      (click)="openEditDishModal(dish)"
+                      title="Chỉnh sửa, tạm ngưng hoặc xóa món"
+                      style="padding: 6px 10px; margin: 0 auto;"
+                    >
+                      <span class="material-symbols-outlined icon-nano">edit</span>
+                    </button>
                   </td>
                 </tr>
                 <tr *ngIf="filteredDishes.length === 0">
@@ -513,32 +647,6 @@ import { Category, DiningTable, Dish, DishStatus, Customer, TableStatus, UserRes
         <!-- TAB 3: CUSTOMERS & LOYALTY                -->
         <!-- ========================================== -->
         <div *ngIf="activeTab === 'CUSTOMERS'" class="tab-panel">
-          <div class="panel-top">
-            <div>
-              <h3>Khách Hàng Thân Thiết & Điểm Tích Lũy</h3>
-              <p class="panel-sub">Tra cứu thông tin khách hàng, số điểm tích lũy và thứ hạng thành viên</p>
-            </div>
-            <div class="panel-actions">
-              <input
-                type="text"
-                [(ngModel)]="customerKeyword"
-                (keyup.enter)="searchCustomers()"
-                placeholder="Nhập SĐT hoặc tên khách hàng..."
-                class="search-input"
-              />
-              <button class="btn btn-outline" (click)="searchCustomers()">
-                <span class="material-symbols-outlined icon-nano">search</span>
-                <span>Tìm kiếm</span>
-              </button>
-              <button class="btn btn-outline btn-icon" (click)="searchCustomers()" title="Làm mới danh sách">
-                <span class="material-symbols-outlined">refresh</span>
-              </button>
-              <button class="btn btn-primary" (click)="openAddCustomerModal()" title="Thêm khách hàng thân thiết mới">
-                <span class="material-symbols-outlined icon-nano">person_add</span>
-                <span>Thêm Khách Hàng</span>
-              </button>
-            </div>
-          </div>
 
           <div class="table-container">
             <table class="data-table">
@@ -549,11 +657,12 @@ import { Category, DiningTable, Dish, DishStatus, Customer, TableStatus, UserRes
                   <th>Email</th>
                   <th>Điểm tích lũy</th>
                   <th>Hạng thành viên</th>
+                  <th>Trạng thái</th>
                   <th class="text-right">Hành động</th>
                 </tr>
               </thead>
               <tbody>
-                <tr *ngFor="let c of customers">
+                <tr *ngFor="let c of customers" [style.opacity]="c.isActive === false ? '0.6' : '1'">
                   <td class="font-bold text-navy">{{ c.fullName }}</td>
                   <td class="font-mono">{{ c.phone || c.phoneNumber }}</td>
                   <td class="text-muted">{{ c.email || 'Chưa cập nhật' }}</td>
@@ -563,20 +672,37 @@ import { Category, DiningTable, Dish, DishStatus, Customer, TableStatus, UserRes
                       {{ c.tier || 'COPPER' }}
                     </span>
                   </td>
+                  <td>
+                    <span class="badge" [ngClass]="c.isActive === false ? 'badge-danger' : 'badge-success'">
+                      {{ c.isActive === false ? 'Đã khóa' : 'Hoạt động' }}
+                    </span>
+                  </td>
                   <td class="text-right">
-                    <button
-                      type="button"
-                      class="btn btn-xs btn-edit-table"
-                      (click)="openEditCustomerModal(c)"
-                      title="Sửa thông tin khách hàng"
-                    >
-                      <span class="material-symbols-outlined icon-nano">edit</span>
-                      <span>Sửa</span>
-                    </button>
+                    <div class="action-buttons-row" style="justify-content: flex-end; gap: 6px; display: inline-flex;">
+                      <button
+                        type="button"
+                        class="btn btn-xs btn-edit-table"
+                        (click)="openEditCustomerModal(c)"
+                        title="Sửa thông tin khách hàng"
+                      >
+                        <span class="material-symbols-outlined icon-nano">edit</span>
+                        <span>Sửa</span>
+                      </button>
+                      <button
+                        type="button"
+                        class="btn btn-xs"
+                        [ngClass]="c.isActive === false ? 'btn-success-outline' : 'btn-danger-outline'"
+                        (click)="toggleCustomerActive(c)"
+                        [title]="c.isActive === false ? 'Mở khóa tài khoản khách hàng' : 'Tắt (khóa) tài khoản khách hàng'"
+                      >
+                        <span class="material-symbols-outlined icon-nano">{{ c.isActive === false ? 'lock_open' : 'block' }}</span>
+                        <span>{{ c.isActive === false ? 'Mở' : 'Tắt' }}</span>
+                      </button>
+                    </div>
                   </td>
                 </tr>
                 <tr *ngIf="customers.length === 0">
-                  <td colspan="6" class="text-center text-muted" style="padding: 24px;">
+                  <td colspan="7" class="text-center text-muted" style="padding: 24px;">
                     Nhập số điện thoại để tra cứu khách hàng hoặc bấm "Thêm Khách Hàng" để tạo mới.
                   </td>
                 </tr>
@@ -586,38 +712,240 @@ import { Category, DiningTable, Dish, DishStatus, Customer, TableStatus, UserRes
         </div>
 
         <!-- ========================================== -->
-        <!-- TAB 4: REVENUE & ANALYTICS REPORTS (SOON)  -->
+        <!-- TAB 4: REVENUE & ANALYTICS REPORTS         -->
         <!-- ========================================== -->
         <div *ngIf="activeTab === 'REPORTS'" class="tab-panel">
-          <div class="coming-soon-card">
-            <div class="soon-badge">Tính Năng Giai Đoạn Tiếp Theo</div>
-            <div class="soon-icon-wrap">
-              <span class="material-symbols-outlined soon-icon">monitoring</span>
+
+          <div *ngIf="isLoadingReport" class="loading-state">
+            <div class="spinner"></div>
+            <span>Đang tổng hợp số liệu báo cáo...</span>
+          </div>
+
+          <ng-container *ngIf="!isLoadingReport && reportSummary">
+            <!-- 4 KPI Cards -->
+            <div class="kpi-grid">
+              <div class="kpi-card">
+                <span class="kpi-label">Doanh Thu Thuần</span>
+                <span class="kpi-value text-primary">{{ reportSummary.totalRevenue | number:'1.0-0' }} đ</span>
+                <span class="kpi-sub">Đã bao gồm VAT 10%</span>
+              </div>
+              <div class="kpi-card">
+                <span class="kpi-label">Tổng Hóa Đơn</span>
+                <span class="kpi-value">{{ reportSummary.totalBills | number:'1.0-0' }}</span>
+                <span class="kpi-sub">Đơn đã thanh toán</span>
+              </div>
+              <div class="kpi-card">
+                <span class="kpi-label">Giá Trị TB / Hóa Đơn</span>
+                <span class="kpi-value">{{ reportSummary.averageBillValue | number:'1.0-0' }} đ</span>
+                <span class="kpi-sub">Trung bình mỗi bàn</span>
+              </div>
+              <div class="kpi-card">
+                <span class="kpi-label">Tổng Lượt Khách</span>
+                <span class="kpi-value">{{ reportSummary.totalGuests | number:'1.0-0' }}</span>
+                <span class="kpi-sub">Ước tính theo sức chứa bàn</span>
+              </div>
             </div>
-            <h2>Báo Cáo Doanh Thu & Hiệu Suất Nhà Hàng</h2>
-            <p class="soon-desc">
-              Phân hệ thống kê doanh thu theo ngày/tháng, tỷ trọng món bán chạy và hiệu suất lấp đầy bàn ăn đang trong lộ trình phát triển theo tài liệu đặc tả đồ án.
-            </p>
-            <div class="mockup-grid">
-              <div class="mock-card">
-                <span class="mock-title">Doanh Thu Trong Ngày</span>
-                <span class="mock-val">--.---.--- đ</span>
-                <span class="mock-sub">Sẽ cập nhật từ dữ liệu Bill đã thanh toán</span>
+
+            <!-- Charts & Breakdown Row -->
+            <div class="report-split-grid">
+              <!-- Daily Revenue Bar Chart -->
+              <div class="report-card">
+                <div class="report-card-head">
+                  <h4>Doanh Thu Theo Ngày</h4>
+                  <span class="text-muted" style="font-size: 0.78rem;">{{ reportSummary.fromDate }} → {{ reportSummary.toDate }}</span>
+                </div>
+                <div class="bar-chart-wrap" *ngIf="reportSummary.dailyRevenue.length > 0">
+                  <div
+                    *ngFor="let d of reportSummary.dailyRevenue"
+                    class="bar-col"
+                    [title]="d.label + ': ' + (d.revenue | number:'1.0-0') + ' đ (' + d.billCount + ' HĐ)'"
+                  >
+                    <span class="bar-val" *ngIf="d.revenue > 0">{{ formatShortMoney(d.revenue) }}</span>
+                    <div class="bar-track">
+                      <div class="bar-fill" [style.height.%]="getBarHeightPercent(d.revenue)"></div>
+                    </div>
+                    <span class="bar-lbl">{{ d.label }}</span>
+                  </div>
+                </div>
               </div>
-              <div class="mock-card">
-                <span class="mock-title">Top Món Ăn Bán Chạy</span>
-                <span class="mock-val">Top 5 món</span>
-                <span class="mock-sub">Thống kê theo số lượng món được order</span>
-              </div>
-              <div class="mock-card">
-                <span class="mock-title">Tỷ Lệ Lấp Đầy Bàn</span>
-                <span class="mock-val">-- %</span>
-                <span class="mock-sub">Hiệu suất phục vụ theo khung giờ vàng</span>
+
+              <!-- Payment Method Breakdown -->
+              <div class="report-card">
+                <div class="report-card-head">
+                  <h4>Tỷ Trọng Thanh Toán</h4>
+                </div>
+                <div class="payment-bars" *ngIf="reportSummary.paymentBreakdown.length > 0; else noPayData">
+                  <div *ngFor="let p of reportSummary.paymentBreakdown" class="pay-row">
+                    <div class="pay-row-top">
+                      <span class="pay-name">{{ p.label }} ({{ p.count }} HĐ)</span>
+                      <span class="pay-amt">{{ p.amount | number:'1.0-0' }} đ · <b>{{ p.percentage }}%</b></span>
+                    </div>
+                    <div class="pay-track">
+                      <div class="pay-fill" [style.width.%]="p.percentage"></div>
+                    </div>
+                  </div>
+                </div>
+                <ng-template #noPayData>
+                  <p class="text-muted" style="font-size: 0.85rem;">Chưa có giao dịch thanh toán trong khoảng thời gian này.</p>
+                </ng-template>
               </div>
             </div>
-            <div class="soon-footer-note">
-              <span class="material-symbols-outlined icon-nano">info</span>
-              <span>Tính năng này sẽ được hoàn thiện sau khi hoàn tất các nghiệp vụ cốt lõi tại sàn và bếp.</span>
+
+            <!-- Top Selling Dishes -->
+            <div class="table-container" style="margin-top: 16px;">
+              <div class="report-table-title">
+                <h4>Top Món Ăn Bán Chạy Nhất</h4>
+              </div>
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th class="text-center" style="width: 60px;">Hạng</th>
+                    <th>Tên món ăn</th>
+                    <th>Danh mục</th>
+                    <th class="text-center">Số lượng bán</th>
+                    <th class="text-right">Doanh thu món</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr *ngFor="let dish of reportSummary.topDishes; let idx = index">
+                    <td class="text-center font-bold">#{{ idx + 1 }}</td>
+                    <td class="font-bold text-navy">{{ dish.dishName }}</td>
+                    <td>{{ dish.categoryName }}</td>
+                    <td class="text-center font-bold">{{ dish.quantity | number:'1.0-0' }}</td>
+                    <td class="text-right font-bold text-primary">{{ dish.revenue | number:'1.0-0' }} đ</td>
+                  </tr>
+                  <tr *ngIf="reportSummary.topDishes.length === 0">
+                    <td colspan="5" class="text-center text-muted" style="padding: 20px;">Chưa có dữ liệu món bán trong khoảng thời gian này.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </ng-container>
+        </div>
+
+        <!-- ========================================== -->
+        <!-- TAB 6: BILLS HISTORY (ADMIN & MANAGER)     -->
+        <!-- ========================================== -->
+        <div *ngIf="activeTab === 'BILLS'" class="tab-panel">
+
+          <div *ngIf="isLoadingBills" class="loading-state">
+            <div class="spinner"></div>
+            <span>Đang tải lịch sử hóa đơn...</span>
+          </div>
+
+          <div *ngIf="!isLoadingBills" class="table-container">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Mã HĐ</th>
+                  <th>Thời gian</th>
+                  <th>Bàn</th>
+                  <th>Khách hàng</th>
+                  <th>Thu ngân</th>
+                  <th class="text-center">Thanh toán</th>
+                  <th class="text-right">Tổng tiền</th>
+                  <th class="text-center">Chi tiết</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr *ngFor="let b of filteredBills">
+                  <td class="font-mono font-bold text-navy">{{ b.billCode }}</td>
+                  <td class="text-muted">{{ b.createdAt | date:'dd/MM/yyyy HH:mm' }}</td>
+                  <td class="font-bold">{{ b.tableName }}</td>
+                  <td>
+                    <span>{{ b.customerName || 'Khách vãng lai' }}</span>
+                    <small *ngIf="b.customerPhone" class="text-muted" style="display: block; font-size: 0.74rem;">{{ b.customerPhone }}</small>
+                  </td>
+                  <td>{{ b.cashierName || '—' }}</td>
+                  <td class="text-center">
+                    <span class="badge-station">{{ getPaymentMethodLabel(b.paymentMethod) }}</span>
+                  </td>
+                  <td class="text-right font-bold text-primary">{{ b.finalAmount | number:'1.0-0' }} đ</td>
+                  <td class="text-center">
+                    <button
+                      type="button"
+                      class="btn btn-xs btn-edit-table"
+                      (click)="openBillDetail(b)"
+                      title="Xem chi tiết &amp; In hóa đơn"
+                      style="padding: 6px 10px; margin: 0 auto;"
+                    >
+                      <span class="material-symbols-outlined icon-nano">receipt_long</span>
+                    </button>
+                  </td>
+                </tr>
+                <tr *ngIf="filteredBills.length === 0">
+                  <td colspan="8" class="text-center text-muted" style="padding: 24px;">
+                    Không có hóa đơn nào phù hợp với bộ lọc.
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Bill Detail Modal -->
+        <div class="modal-backdrop" *ngIf="selectedBillDetail" (click)="selectedBillDetail = null">
+          <div class="modal-box" style="max-width: 480px;" (click)="$event.stopPropagation()">
+            <div class="modal-head">
+              <span class="material-symbols-outlined modal-icon">receipt_long</span>
+              <div>
+                <h3>Chi Tiết Hóa Đơn {{ selectedBillDetail.billCode }}</h3>
+                <p>{{ selectedBillDetail.tableName }} · {{ selectedBillDetail.createdAt | date:'dd/MM/yyyy HH:mm' }}</p>
+              </div>
+              <button type="button" class="btn-close-modal" (click)="selectedBillDetail = null">
+                <span class="material-symbols-outlined">close</span>
+              </button>
+            </div>
+            <div class="modal-body-pad" id="admin-bill-print-area" style="padding: 18px 24px; max-height: 65vh; overflow-y: auto; font-size: 0.875rem;">
+              <div style="text-align: center; margin-bottom: 12px;">
+                <b style="font-size: 1rem; color: var(--navy);">NHÀ HÀNG NOM NOM</b>
+                <div style="font-size: 0.78rem; color: #64748b;">Số 1 Đại Cồ Việt, Hai Bà Trưng, Hà Nội</div>
+              </div>
+              <div style="border-top: 1px dashed #cbd5e1; border-bottom: 1px dashed #cbd5e1; padding: 10px 0; margin-bottom: 12px; font-size: 0.82rem; display: flex; flex-direction: column; gap: 3px;">
+                <div><b>Mã HĐ:</b> {{ selectedBillDetail.billCode }} · <b>Bàn:</b> {{ selectedBillDetail.tableName }}</div>
+                <div><b>Thời gian:</b> {{ selectedBillDetail.createdAt | date:'dd/MM/yyyy HH:mm' }}</div>
+                <div><b>Thu ngân:</b> {{ selectedBillDetail.cashierName }} · <b>Khách:</b> {{ selectedBillDetail.customerName || 'Khách vãng lai' }}</div>
+              </div>
+              <table style="width: 100%; border-collapse: collapse; margin-bottom: 12px; font-size: 0.84rem;">
+                <thead>
+                  <tr style="border-bottom: 1px solid #e2e8f0; text-align: left; color: #64748b;">
+                    <th style="padding: 6px 0;">Món</th>
+                    <th style="padding: 6px 8px; text-align: center;">SL</th>
+                    <th style="padding: 6px 0; text-align: right;">Thành tiền</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr *ngFor="let it of selectedBillDetail.items || []" style="border-bottom: 1px dashed #f1f5f9;">
+                    <td style="padding: 7px 0;">{{ it.dishName }}</td>
+                    <td style="padding: 7px 8px; text-align: center;">{{ it.quantity }}</td>
+                    <td style="padding: 7px 0; text-align: right; font-weight: 600;">{{ it.totalPrice | number:'1.0-0' }} đ</td>
+                  </tr>
+                </tbody>
+              </table>
+              <div style="display: flex; flex-direction: column; gap: 5px; border-top: 1px dashed #cbd5e1; padding-top: 10px;">
+                <div style="display: flex; justify-content: space-between;">
+                  <span>Tạm tính:</span><span>{{ selectedBillDetail.subtotal | number:'1.0-0' }} đ</span>
+                </div>
+                <div *ngIf="selectedBillDetail.discountAmount > 0" style="display: flex; justify-content: space-between; color: #16a34a;">
+                  <span>Giảm giá:</span><span>-{{ selectedBillDetail.discountAmount | number:'1.0-0' }} đ</span>
+                </div>
+                <div *ngIf="selectedBillDetail.pointsDiscount > 0" style="display: flex; justify-content: space-between; color: #16a34a;">
+                  <span>Đổi điểm ({{ selectedBillDetail.pointsUsed }}đ):</span><span>-{{ selectedBillDetail.pointsDiscount | number:'1.0-0' }} đ</span>
+                </div>
+                <div style="display: flex; justify-content: space-between;">
+                  <span>VAT ({{ selectedBillDetail.vatRate || 10 }}%):</span><span>{{ selectedBillDetail.vatAmount | number:'1.0-0' }} đ</span>
+                </div>
+                <div style="display: flex; justify-content: space-between; font-size: 1.05rem; font-weight: 800; color: var(--primary); margin-top: 6px; padding-top: 6px; border-top: 1px solid #f1f5f9;">
+                  <span>Tổng thanh toán:</span><span>{{ selectedBillDetail.finalAmount | number:'1.0-0' }} đ</span>
+                </div>
+              </div>
+            </div>
+            <div class="modal-foot" style="padding: 14px 24px; border-top: 1px solid var(--border-light); background: #fbf8f3; display: flex; justify-content: flex-end; gap: 10px;">
+              <button type="button" class="btn btn-outline" (click)="selectedBillDetail = null">Đóng</button>
+              <button type="button" class="btn btn-primary" (click)="printAdminBill()">
+                <span class="material-symbols-outlined icon-nano">print</span>
+                <span>In Hóa Đơn (K80)</span>
+              </button>
             </div>
           </div>
         </div>
@@ -626,42 +954,6 @@ import { Category, DiningTable, Dish, DishStatus, Customer, TableStatus, UserRes
         <!-- TAB 5: STAFF & USER MANAGEMENT             -->
         <!-- ========================================== -->
         <div *ngIf="activeTab === 'STAFF'" class="tab-panel">
-          <div class="panel-top">
-            <div>
-              <h3>{{ isAdmin ? 'Quản Lý Nhân Sự & Tài Khoản' : 'Danh Bạ Nhân Viên Chi Nhánh' }}</h3>
-              <p class="panel-sub">
-                {{ isAdmin ? 'Quản lý tài khoản, phân quyền vai trò, bảo mật đăng nhập và phân bổ ca làm việc' : 'Tra cứu danh sách nhân sự và thông tin liên hệ của nhân viên tại chi nhánh' }}
-              </p>
-            </div>
-            <div class="panel-actions">
-              <input
-                type="text"
-                [(ngModel)]="staffSearch"
-                placeholder="Tìm tên, username, SĐT..."
-                class="search-input"
-              />
-              <select [(ngModel)]="staffRoleFilter" class="filter-select">
-                <option value="">-- Tất cả vai trò --</option>
-                <option value="ROLE_ADMIN">Quản Trị Viên (Admin)</option>
-                <option value="ROLE_MANAGER">Quản Lý (Manager)</option>
-                <option value="ROLE_STAFF">Phục Vụ / Thu Ngân</option>
-                <option value="ROLE_CHEF">Đầu Bếp (Chef)</option>
-              </select>
-              <select [(ngModel)]="staffStatusFilter" class="filter-select">
-                <option value="">-- Tất cả trạng thái --</option>
-                <option value="true">Đang hoạt động</option>
-                <option value="false">Đã khoá</option>
-              </select>
-              <button class="btn btn-outline" (click)="loadStaffUsers()" [disabled]="isLoadingStaff" title="Tải lại danh sách">
-                <span class="material-symbols-outlined" [class.spin]="isLoadingStaff">refresh</span>
-                <span>Làm mới</span>
-              </button>
-              <button *ngIf="isAdmin" class="btn btn-primary-staff" (click)="openAddUserModal()">
-                <span class="material-symbols-outlined">person_add</span>
-                <span>Thêm Nhân Viên</span>
-              </button>
-            </div>
-          </div>
 
           <!-- Loading Spinner -->
           <div *ngIf="isLoadingStaff" class="loading-state">
@@ -1305,20 +1597,44 @@ import { Category, DiningTable, Dish, DishStatus, Customer, TableStatus, UserRes
               ></textarea>
             </div>
 
-            <div class="modal-foot">
-              <button type="button" class="btn btn-outline" (click)="closeDishModal()" [disabled]="isSavingDish">
-                Huỷ Bỏ
-              </button>
-              <button
-                type="submit"
-                class="btn btn-primary"
-                [disabled]="isSavingDish || !dishForm.name.trim() || dishForm.price < 0"
-              >
-                <span class="material-symbols-outlined" [class.spin]="isSavingDish">
-                  {{ isSavingDish ? 'progress_activity' : 'save' }}
-                </span>
-                <span>{{ isSavingDish ? 'Đang lưu...' : (isEditingDish ? 'Lưu Thay Đổi' : 'Thêm Món Ăn') }}</span>
-              </button>
+            <div class="modal-foot" style="justify-content: space-between; flex-wrap: wrap; gap: 10px;">
+              <div *ngIf="isEditingDish && editingDish" style="display: flex; gap: 8px; flex-wrap: wrap;">
+                <button
+                  type="button"
+                  class="btn btn-xs"
+                  [ngClass]="getDishStatus(editingDish) === 'AVAILABLE' ? 'btn-outline-warning' : 'btn-outline-success'"
+                  (click)="toggleEditingDishStatus()"
+                  [disabled]="isSavingDish"
+                >
+                  <span class="material-symbols-outlined icon-nano">{{ getDishStatus(editingDish) === 'AVAILABLE' ? 'pause_circle' : 'play_circle' }}</span>
+                  <span>{{ getDishStatus(editingDish) === 'AVAILABLE' ? 'Tạm ngưng' : 'Mở bán' }}</span>
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-xs btn-delete-table"
+                  (click)="deleteEditingDish()"
+                  [disabled]="isSavingDish"
+                >
+                  <span class="material-symbols-outlined icon-nano">delete</span>
+                  <span>Xóa món</span>
+                </button>
+              </div>
+
+              <div style="display: flex; gap: 10px; margin-left: auto;">
+                <button type="button" class="btn btn-outline" (click)="closeDishModal()" [disabled]="isSavingDish">
+                  Huỷ Bỏ
+                </button>
+                <button
+                  type="submit"
+                  class="btn btn-primary"
+                  [disabled]="isSavingDish || !dishForm.name.trim() || dishForm.price < 0"
+                >
+                  <span class="material-symbols-outlined" [class.spin]="isSavingDish">
+                    {{ isSavingDish ? 'progress_activity' : 'save' }}
+                  </span>
+                  <span>{{ isSavingDish ? 'Đang lưu...' : (isEditingDish ? 'Lưu Thay Đổi' : 'Thêm Món Ăn') }}</span>
+                </button>
+              </div>
             </div>
           </form>
         </div>
@@ -1491,7 +1807,7 @@ import { Category, DiningTable, Dish, DishStatus, Customer, TableStatus, UserRes
     }
 
     .mock-card {
-      background: #f8fafc;
+      background: #fbf8f3;
       border: 1px solid var(--border-light);
       border-radius: var(--radius-lg);
       padding: 16px;
@@ -1523,7 +1839,7 @@ import { Category, DiningTable, Dish, DishStatus, Customer, TableStatus, UserRes
       gap: 6px;
       font-size: 0.8125rem;
       color: var(--text-muted);
-      background: #f8fafc;
+      background: #fbf8f3;
       padding: 6px 14px;
       border-radius: var(--radius-full);
       border: 1px solid var(--border-light);
@@ -1560,6 +1876,192 @@ import { Category, DiningTable, Dish, DishStatus, Customer, TableStatus, UserRes
       display: flex;
       align-items: center;
       gap: 10px;
+    }
+
+    .unified-toolbar {
+      background: #ffffff;
+      border: 1px solid var(--border-light);
+      border-radius: 14px;
+      padding: 10px 14px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .toolbar-filters {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .toolbar-hint {
+      font-size: 0.84rem;
+      color: var(--text-secondary);
+    }
+
+    .filter-select {
+      height: 38px;
+      padding: 0 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border-light);
+      background: #ffffff;
+      font-size: 0.85rem;
+      color: var(--navy);
+      outline: none;
+    }
+    .filter-select:focus {
+      border-color: var(--primary);
+    }
+
+    .search-box-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      height: 38px;
+      padding: 0 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border-light);
+      background: #ffffff;
+      min-width: 260px;
+    }
+    .search-box-wrap:focus-within {
+      border-color: var(--primary);
+    }
+    .search-box-wrap .material-symbols-outlined {
+      font-size: 18px;
+      color: var(--text-muted);
+    }
+    .search-box-wrap input {
+      border: none;
+      outline: none;
+      width: 100%;
+      font-size: 0.85rem;
+      background: transparent;
+    }
+
+    /* Pinned Headbar Elements (Matching Sơ đồ bàn) */
+    .tab-head-title {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 0.95rem;
+      font-weight: 800;
+      color: var(--navy);
+      white-space: nowrap;
+    }
+    .tab-head-title .material-symbols-outlined {
+      font-size: 20px;
+      color: var(--primary);
+    }
+    .header-right-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .pill-select-wrap {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: #ffffff;
+      border: 1px solid #d5cbbd;
+      border-radius: 999px;
+      padding: 5px 12px;
+      height: 34px;
+      box-sizing: border-box;
+    }
+    .pill-ico {
+      font-size: 16px;
+      color: var(--primary);
+    }
+    .pill-select {
+      border: none;
+      outline: none;
+      background: transparent;
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: var(--navy);
+      cursor: pointer;
+    }
+    .pill-search-wrap {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 34px;
+      padding: 0 12px;
+      border-radius: 999px;
+      border: 1px solid #d5cbbd;
+      background: #ffffff;
+      min-width: 220px;
+      box-sizing: border-box;
+    }
+    .pill-search-wrap:focus-within {
+      border-color: var(--primary);
+    }
+    .pill-search-wrap .material-symbols-outlined {
+      font-size: 17px;
+      color: var(--text-muted);
+    }
+    .pill-search-wrap input {
+      border: none;
+      outline: none;
+      width: 100%;
+      font-size: 0.82rem;
+      background: transparent;
+    }
+    .pill-date-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 34px;
+      padding: 0 12px;
+      border-radius: 999px;
+      border: 1px solid #d5cbbd;
+      background: #ffffff;
+      box-sizing: border-box;
+    }
+    .date-lbl {
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: var(--text-muted);
+      white-space: nowrap;
+    }
+    .pill-date-bare {
+      border: none;
+      outline: none;
+      background: transparent;
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: var(--navy);
+      cursor: pointer;
+    }
+    .pill-count-badge {
+      font-size: 0.8rem;
+      color: var(--text-secondary);
+      background: #fbf8f3;
+      border: 1px solid var(--border-light);
+      padding: 4px 11px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+    .btn-pill-act {
+      height: 34px;
+      padding: 0 14px !important;
+      border-radius: 999px !important;
+      font-size: 0.82rem !important;
+    }
+    .sub-filter-row {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding: 8px 24px;
+      background: #fbf8f3;
+      border-top: 1px solid #f0e9dd;
     }
 
     .search-input {
@@ -1616,7 +2118,7 @@ import { Category, DiningTable, Dish, DishStatus, Customer, TableStatus, UserRes
     }
 
     .btn-primary:hover {
-      background: #0f766e;
+      background: #96411e;
     }
 
     .loading-state {
@@ -1635,7 +2137,7 @@ import { Category, DiningTable, Dish, DishStatus, Customer, TableStatus, UserRes
     .spinner {
       width: 20px;
       height: 20px;
-      border: 2.5px solid #e2e8f0;
+      border: 2.5px solid #e6dfd3;
       border-top-color: var(--primary);
       border-radius: 50%;
       animation: spin 0.8s linear infinite;
@@ -1665,19 +2167,58 @@ import { Category, DiningTable, Dish, DishStatus, Customer, TableStatus, UserRes
     }
 
     .data-table th {
-      background: #f8fafc;
-      padding: 12px 16px;
+      background: #fbf8f3;
+      padding: 10px 10px;
       font-weight: 700;
       color: var(--text-secondary);
       border-bottom: 1px solid var(--border-light);
       white-space: nowrap;
     }
 
+    .sortable-th {
+      cursor: pointer;
+      user-select: none;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+    .sortable-th:hover {
+      background: #f3ede2;
+      color: var(--navy);
+    }
+    .th-sort-wrap {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .th-sort-right {
+      justify-content: flex-end;
+      width: 100%;
+    }
+    .th-sort-center {
+      justify-content: center;
+      width: 100%;
+    }
+    .sort-ico {
+      font-size: 15px !important;
+      opacity: 0.35;
+      transition: opacity 0.15s ease, color 0.15s ease;
+    }
+    .sort-ico.active {
+      opacity: 1;
+      color: var(--primary);
+    }
+
     .data-table td {
-      padding: 12px 16px;
-      border-bottom: 1px solid #f1f5f9;
+      padding: 10px 10px;
+      border-bottom: 1px solid #f3ede2;
       vertical-align: middle;
       white-space: nowrap;
+    }
+
+    .data-table td.col-wrap {
+      white-space: normal;
+      min-width: 150px;
+      max-width: 240px;
+      line-height: 1.35;
     }
 
     .text-right { text-align: right; }
@@ -1689,7 +2230,7 @@ import { Category, DiningTable, Dish, DishStatus, Customer, TableStatus, UserRes
     .text-muted { color: var(--text-muted); }
 
     .badge-station {
-      background: #f1f5f9;
+      background: #f3ede2;
       color: #334155;
       padding: 2px 8px;
       border-radius: 4px;
@@ -1757,7 +2298,7 @@ import { Category, DiningTable, Dish, DishStatus, Customer, TableStatus, UserRes
 
     .btn-view-order {
       background: #f0fdfa;
-      color: #0d9488;
+      color: #b4532a;
       border-color: #99f6e4;
     }
 
@@ -1778,13 +2319,13 @@ import { Category, DiningTable, Dish, DishStatus, Customer, TableStatus, UserRes
     }
 
     .btn-edit-table {
-      background: #f1f5f9;
+      background: #f3ede2;
       color: #334155;
       border-color: #cbd5e1;
     }
 
     .btn-edit-table:hover {
-      background: #e2e8f0;
+      background: #e6dfd3;
       border-color: #94a3b8;
     }
 
@@ -1851,7 +2392,7 @@ import { Category, DiningTable, Dish, DishStatus, Customer, TableStatus, UserRes
 
     .view-toggle {
       display: flex;
-      background: #f1f5f9;
+      background: #f3ede2;
       padding: 3px;
       border-radius: var(--radius-md);
       gap: 3px;
@@ -1926,7 +2467,7 @@ import { Category, DiningTable, Dish, DishStatus, Customer, TableStatus, UserRes
 
     .area-toolbar-row.pinned-toolbar {
       padding: 8px 24px;
-      border-top: 1px solid #f1f5f9;
+      border-top: 1px solid #f3ede2;
       background: #ffffff;
       margin-bottom: 0;
       box-sizing: border-box;
@@ -1988,7 +2529,7 @@ import { Category, DiningTable, Dish, DishStatus, Customer, TableStatus, UserRes
     }
 
     .filter-chip:hover {
-      background: #f8fafc;
+      background: #fbf8f3;
       color: var(--navy);
     }
 
@@ -2032,7 +2573,7 @@ import { Category, DiningTable, Dish, DishStatus, Customer, TableStatus, UserRes
       padding: 6px 14px;
       border-radius: var(--radius-full);
       border: 1px solid var(--border-light);
-      background: #f8fafc;
+      background: #fbf8f3;
       color: var(--text-secondary);
       font-size: 0.775rem;
       font-weight: 700;
@@ -2041,7 +2582,7 @@ import { Category, DiningTable, Dish, DishStatus, Customer, TableStatus, UserRes
     }
 
     .btn-edit-toggle:hover {
-      background: #f1f5f9;
+      background: #f3ede2;
       color: var(--navy);
     }
 
@@ -2096,7 +2637,7 @@ import { Category, DiningTable, Dish, DishStatus, Customer, TableStatus, UserRes
     }
 
     .btn-refresh-pill:hover {
-      background: #f8fafc;
+      background: #fbf8f3;
       color: var(--navy);
     }
 
@@ -2124,7 +2665,7 @@ import { Category, DiningTable, Dish, DishStatus, Customer, TableStatus, UserRes
       justify-content: space-between;
       align-items: center;
       margin-bottom: 10px;
-      border-bottom: 1px solid #f1f5f9;
+      border-bottom: 1px solid #f3ede2;
       padding-bottom: 6px;
     }
 
@@ -2144,7 +2685,7 @@ import { Category, DiningTable, Dish, DishStatus, Customer, TableStatus, UserRes
       font-size: 0.725rem;
       font-weight: 600;
       color: var(--text-muted);
-      background: #f8fafc;
+      background: #fbf8f3;
       padding: 2px 7px;
       border-radius: var(--radius-sm);
     }
@@ -2246,7 +2787,7 @@ import { Category, DiningTable, Dish, DishStatus, Customer, TableStatus, UserRes
       font-size: 0.6875rem;
       font-weight: 600;
       color: var(--text-secondary);
-      background: #f1f5f9;
+      background: #f3ede2;
       padding: 1px 4px;
       border-radius: 4px;
     }
@@ -2346,7 +2887,7 @@ import { Category, DiningTable, Dish, DishStatus, Customer, TableStatus, UserRes
       text-align: center;
       color: #94a3b8;
       font-size: 0.8125rem;
-      background: #f8fafc;
+      background: #fbf8f3;
       border-radius: 8px;
       border: 1px dashed #cbd5e1;
     }
@@ -2367,7 +2908,7 @@ import { Category, DiningTable, Dish, DishStatus, Customer, TableStatus, UserRes
       display: flex;
       justify-content: space-between;
       align-items: center;
-      background: #f8fafc;
+      background: #fbf8f3;
       padding: 8px 12px;
       border-radius: var(--radius-sm);
       font-size: 0.78125rem;
@@ -2395,14 +2936,14 @@ import { Category, DiningTable, Dish, DishStatus, Customer, TableStatus, UserRes
       white-space: nowrap;
     }
 
-    .kp-pending { background: #f1f5f9; color: #64748b; border: 1px solid #cbd5e1; }
+    .kp-pending { background: #f3ede2; color: #64748b; border: 1px solid #cbd5e1; }
     .kp-cooking { background: #fef3c7; color: #d97706; border: 1px solid #fde68a; }
     .kp-ready { background: #dbeafe; color: #2563eb; border: 1px solid #bfdbfe; }
     .kp-served { background: #ecfdf5; color: #059669; border: 1px solid #a7f3d0; }
     .kp-cancelled { background: #f3f4f6; color: #9ca3af; text-decoration: line-through; }
 
     .order-summary-box {
-      background: #f8fafc;
+      background: #fbf8f3;
       padding: 10px 14px;
       border-radius: var(--radius-sm);
       border: 1px dashed var(--border-light);
@@ -2419,7 +2960,7 @@ import { Category, DiningTable, Dish, DishStatus, Customer, TableStatus, UserRes
     }
 
     .sum-highlight {
-      border-top: 1px solid #e2e8f0;
+      border-top: 1px solid #e6dfd3;
       padding-top: 6px;
       font-weight: 800;
       color: var(--navy);
@@ -2458,7 +2999,7 @@ import { Category, DiningTable, Dish, DishStatus, Customer, TableStatus, UserRes
 
     .badge-tier { font-weight: 800; }
     .tier-copper { background: #fed7aa; color: #9a3412; }
-    .tier-silver { background: #e2e8f0; color: #334155; }
+    .tier-silver { background: #e6dfd3; color: #334155; }
     .tier-gold { background: #fef08a; color: #854d0e; }
     .tier-diamond { background: #e0e7ff; color: #3730a3; }
 
@@ -2782,7 +3323,7 @@ import { Category, DiningTable, Dish, DishStatus, Customer, TableStatus, UserRes
       gap: 12px;
       padding: 18px 24px;
       border-bottom: 1px solid var(--border-light);
-      background: #f8fafc;
+      background: #fbf8f3;
       position: relative;
     }
 
@@ -2865,10 +3406,10 @@ import { Category, DiningTable, Dish, DishStatus, Customer, TableStatus, UserRes
     .modal-input:disabled,
     select.modal-input:disabled,
     textarea.modal-input:disabled {
-      background-color: #f1f5f9;
+      background-color: #f3ede2;
       color: #94a3b8;
       cursor: not-allowed;
-      border-color: #e2e8f0;
+      border-color: #e6dfd3;
       opacity: 0.8;
     }
 
@@ -2909,7 +3450,7 @@ import { Category, DiningTable, Dish, DishStatus, Customer, TableStatus, UserRes
     }
 
     .clean-modal-details {
-      background: #f8fafc;
+      background: #fbf8f3;
       border: 1px solid var(--border-light);
       border-radius: var(--radius-md);
       padding: 10px 14px;
@@ -2964,6 +3505,122 @@ import { Category, DiningTable, Dish, DishStatus, Customer, TableStatus, UserRes
       opacity: 0.6;
       cursor: not-allowed;
     }
+
+    /* Reports & Analytics Styles */
+    .preset-pills {
+      display: inline-flex;
+      background: #f3ede2;
+      padding: 3px;
+      border-radius: 10px;
+      gap: 3px;
+    }
+    .preset-pill {
+      border: none;
+      background: transparent;
+      padding: 6px 12px;
+      border-radius: 8px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      color: var(--text-secondary);
+      cursor: pointer;
+    }
+    .preset-pill.active {
+      background: #ffffff;
+      color: var(--primary);
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+    }
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 14px;
+      margin-bottom: 16px;
+    }
+    .kpi-card {
+      background: #ffffff;
+      border: 1px solid var(--border-light);
+      border-radius: 12px;
+      padding: 16px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      box-shadow: var(--shadow-sm);
+    }
+    .kpi-label { font-size: 0.78rem; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.04em; }
+    .kpi-value { font-size: 1.45rem; font-weight: 800; color: var(--navy); }
+    .kpi-sub { font-size: 0.76rem; color: var(--text-muted); }
+
+    .report-split-grid {
+      display: grid;
+      grid-template-columns: 1.5fr 1fr;
+      gap: 16px;
+    }
+    @media (max-width: 960px) {
+      .report-split-grid { grid-template-columns: 1fr; }
+    }
+    .report-card {
+      background: #ffffff;
+      border: 1px solid var(--border-light);
+      border-radius: 12px;
+      padding: 16px 18px;
+      box-shadow: var(--shadow-sm);
+    }
+    .report-card-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 14px;
+    }
+    .report-card-head h4 { margin: 0; font-size: 0.96rem; color: var(--navy); }
+    .report-table-title {
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border-light);
+      background: #fbf8f3;
+    }
+    .report-table-title h4 { margin: 0; font-size: 0.95rem; color: var(--navy); }
+
+    .bar-chart-wrap {
+      display: flex;
+      align-items: flex-end;
+      gap: 8px;
+      height: 190px;
+      padding-top: 22px;
+      overflow-x: auto;
+    }
+    .bar-col {
+      flex: 1;
+      min-width: 34px;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 4px;
+    }
+    .bar-val { font-size: 0.68rem; font-weight: 700; color: var(--primary); white-space: nowrap; }
+    .bar-track {
+      width: 100%;
+      max-width: 34px;
+      height: 130px;
+      background: #f3ede2;
+      border-radius: 6px 6px 0 0;
+      display: flex;
+      align-items: flex-end;
+      overflow: hidden;
+    }
+    .bar-fill {
+      width: 100%;
+      background: linear-gradient(180deg, var(--primary) 0%, #d97745 100%);
+      border-radius: 6px 6px 0 0;
+      transition: height 0.25s ease;
+    }
+    .bar-lbl { font-size: 0.72rem; font-weight: 600; color: var(--text-muted); }
+
+    .payment-bars { display: flex; flex-direction: column; gap: 12px; }
+    .pay-row-top { display: flex; justify-content: space-between; font-size: 0.82rem; margin-bottom: 5px; }
+    .pay-name { font-weight: 700; color: var(--navy); }
+    .pay-amt { color: var(--text-secondary); }
+    .pay-track { height: 8px; background: #f3ede2; border-radius: 999px; overflow: hidden; }
+    .pay-fill { height: 100%; background: var(--primary); border-radius: 999px; }
   `]
 })
 export class AdminComponent implements OnInit {
@@ -2973,19 +3630,25 @@ export class AdminComponent implements OnInit {
   private userService = inject(UserService);
   private authService = inject(AuthService);
   private orderService = inject(OrderService);
+  private billService = inject(BillService);
+  private reportService = inject(ReportService);
   private route = inject(ActivatedRoute);
   private router = inject(Router);
   private cdr = inject(ChangeDetectorRef);
 
-  activeTab: 'MENU' | 'TABLES' | 'CUSTOMERS' | 'REPORTS' | 'STAFF' = 'MENU';
+  activeTab: 'MENU' | 'TABLES' | 'CUSTOMERS' | 'REPORTS' | 'BILLS' | 'STAFF' = 'MENU';
 
   dishes: Dish[] = [];
   categories: Category[] = [];
   menuSearch = '';
+  selectedMenuCategoryId: number | null = null;
+  menuSortField: 'default' | 'id' | 'name' | 'category' | 'price' | 'station' | 'prepTime' | 'status' = 'default';
+  menuSortDir: 'asc' | 'desc' = 'asc';
   isLoadingDishes = false;
   showDishModal = false;
   isEditingDish = false;
   editingDishId: number | null = null;
+  editingDish: Dish | null = null;
   isSavingDish = false;
   dishForm: {
     name: string;
@@ -3123,10 +3786,11 @@ export class AdminComponent implements OnInit {
   }
 
   ngOnInit(): void {
+    this.initReportDefaults();
     // Listen to query params so clicking sidebar switches tabs correctly
     this.route.queryParams.subscribe(params => {
       const tabParam = params['tab'];
-      if (tabParam === 'TABLES' || tabParam === 'MENU' || tabParam === 'CUSTOMERS' || tabParam === 'REPORTS' || tabParam === 'STAFF') {
+      if (tabParam === 'TABLES' || tabParam === 'MENU' || tabParam === 'CUSTOMERS' || tabParam === 'REPORTS' || tabParam === 'BILLS' || tabParam === 'STAFF') {
         this.activeTab = tabParam;
         if (this.activeTab === 'MENU' && this.dishes.length === 0) {
           this.loadDishes();
@@ -3136,6 +3800,10 @@ export class AdminComponent implements OnInit {
           this.loadStaffUsers();
         } else if (this.activeTab === 'CUSTOMERS') {
           this.searchCustomers();
+        } else if (this.activeTab === 'REPORTS') {
+          this.loadReport();
+        } else if (this.activeTab === 'BILLS') {
+          this.loadAllBills();
         }
       }
     });
@@ -3145,8 +3813,170 @@ export class AdminComponent implements OnInit {
       this.loadDishes();
     } else if (this.activeTab === 'CUSTOMERS') {
       this.searchCustomers();
+    } else if (this.activeTab === 'REPORTS') {
+      this.loadReport();
+    } else if (this.activeTab === 'BILLS') {
+      this.loadAllBills();
     }
     this.loadTablesAndAreas();
+  }
+
+  // ==================== REPORTS & BILLS HISTORY ====================
+  reportPreset: 'TODAY' | '7D' | '30D' | 'CUSTOM' = '7D';
+  reportFrom = '';
+  reportTo = '';
+  isLoadingReport = false;
+  reportSummary: ReportSummary | null = null;
+
+  bills: BillResponse[] = [];
+  isLoadingBills = false;
+  billSearch = '';
+  billPaymentFilter = 'ALL';
+  billFromDate = '';
+  billToDate = '';
+  selectedBillDetail: BillResponse | null = null;
+
+  private formatLocalDate(d: Date): string {
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  }
+
+  private initReportDefaults(): void {
+    const today = new Date();
+    const sevenDaysAgo = new Date();
+    sevenDaysAgo.setDate(today.getDate() - 6);
+    this.reportFrom = this.formatLocalDate(sevenDaysAgo);
+    this.reportTo = this.formatLocalDate(today);
+  }
+
+  applyReportPreset(preset: 'TODAY' | '7D' | '30D'): void {
+    this.reportPreset = preset;
+    const today = new Date();
+    const start = new Date();
+    if (preset === '7D') start.setDate(today.getDate() - 6);
+    if (preset === '30D') start.setDate(today.getDate() - 29);
+    this.reportFrom = this.formatLocalDate(start);
+    this.reportTo = this.formatLocalDate(today);
+    this.loadReport();
+  }
+
+  onReportDateChange(): void {
+    this.reportPreset = 'CUSTOM';
+    this.loadReport();
+  }
+
+  loadReport(): void {
+    this.isLoadingReport = true;
+    this.reportService.getSummary(this.reportFrom, this.reportTo).subscribe({
+      next: (data) => {
+        this.isLoadingReport = false;
+        this.reportSummary = data;
+        this.cdr.markForCheck();
+      },
+      error: (err) => {
+        this.isLoadingReport = false;
+        this.cdr.markForCheck();
+        alert(err.error?.message || 'Lỗi khi tải dữ liệu báo cáo!');
+      }
+    });
+  }
+
+  getBarHeightPercent(val: number): number {
+    if (!this.reportSummary?.dailyRevenue?.length) return 0;
+    const max = Math.max(...this.reportSummary.dailyRevenue.map(d => Number(d.revenue || 0)), 1);
+    return Math.max(Math.round((Number(val || 0) / max) * 100), val > 0 ? 6 : 0);
+  }
+
+  formatShortMoney(val: number): string {
+    if (val >= 1_000_000) return (val / 1_000_000).toFixed(1).replace('.0', '') + 'tr';
+    if (val >= 1_000) return Math.round(val / 1_000) + 'k';
+    return String(val);
+  }
+
+  loadAllBills(): void {
+    this.isLoadingBills = true;
+    this.billService.getAllBills().subscribe({
+      next: (list) => {
+        this.isLoadingBills = false;
+        this.bills = list || [];
+        this.cdr.markForCheck();
+      },
+      error: (err) => {
+        this.isLoadingBills = false;
+        this.cdr.markForCheck();
+        alert(err.error?.message || 'Lỗi khi tải lịch sử hóa đơn!');
+      }
+    });
+  }
+
+  get filteredBills(): BillResponse[] {
+    const kw = (this.billSearch || '').trim().toLowerCase();
+    return (this.bills || []).filter(b => {
+      if (this.billPaymentFilter !== 'ALL' && b.paymentMethod !== this.billPaymentFilter) {
+        return false;
+      }
+      if (this.billFromDate && b.createdAt && b.createdAt.slice(0, 10) < this.billFromDate) {
+        return false;
+      }
+      if (this.billToDate && b.createdAt && b.createdAt.slice(0, 10) > this.billToDate) {
+        return false;
+      }
+      if (!kw) return true;
+      return (
+        (b.billCode || '').toLowerCase().includes(kw) ||
+        (b.tableName || '').toLowerCase().includes(kw) ||
+        (b.customerName || '').toLowerCase().includes(kw) ||
+        (b.customerPhone || '').toLowerCase().includes(kw) ||
+        (b.cashierName || '').toLowerCase().includes(kw)
+      );
+    });
+  }
+
+  getPaymentMethodLabel(method?: string): string {
+    switch (method) {
+      case 'CASH': return 'Tiền mặt';
+      case 'TRANSFER':
+      case 'BANK_TRANSFER': return 'Chuyển khoản / QR';
+      case 'POS':
+      case 'CARD':
+      case 'CREDIT_CARD': return 'Quẹt thẻ (POS)';
+      default: return method || 'Khác';
+    }
+  }
+
+  openBillDetail(bill: BillResponse): void {
+    this.selectedBillDetail = bill;
+  }
+
+  printAdminBill(): void {
+    const el = document.getElementById('admin-bill-print-area');
+    if (!el) return;
+    const iframe = document.createElement('iframe');
+    iframe.style.position = 'fixed';
+    iframe.style.right = '0';
+    iframe.style.bottom = '0';
+    iframe.style.width = '0';
+    iframe.style.height = '0';
+    iframe.style.border = '0';
+    document.body.appendChild(iframe);
+    const doc = iframe.contentWindow?.document;
+    if (!doc) return;
+    doc.open();
+    doc.write(`
+      <html><head><title>In Hóa Đơn</title>
+      <style>
+        @page { size: 80mm auto; margin: 4mm; }
+        body { font-family: Arial, sans-serif; width: 72mm; margin: 0 auto; color: #000; }
+      </style></head><body>${el.innerHTML}</body></html>
+    `);
+    doc.close();
+    setTimeout(() => {
+      iframe.contentWindow?.focus();
+      iframe.contentWindow?.print();
+      setTimeout(() => { if (iframe.parentNode) iframe.parentNode.removeChild(iframe); }, 1500);
+    }, 100);
   }
 
   setTab(tab: 'MENU' | 'TABLES' | 'CUSTOMERS' | 'REPORTS' | 'STAFF'): void {
@@ -3216,6 +4046,7 @@ export class AdminComponent implements OnInit {
   openEditDishModal(dish: Dish): void {
     this.isEditingDish = true;
     this.editingDishId = dish.id;
+    this.editingDish = dish;
     this.dishForm = {
       name: dish.name,
       categoryId: dish.categoryId || (this.categories.length > 0 ? this.categories[0].id : 1),
@@ -3233,6 +4064,21 @@ export class AdminComponent implements OnInit {
     this.showDishModal = false;
     this.isEditingDish = false;
     this.editingDishId = null;
+    this.editingDish = null;
+  }
+
+  toggleEditingDishStatus(): void {
+    if (!this.editingDish) return;
+    const nextStatus = this.getDishStatus(this.editingDish) === 'AVAILABLE' ? 'SUSPENDED' : 'AVAILABLE';
+    this.onDishStatusChange(this.editingDish, nextStatus);
+    this.closeDishModal();
+  }
+
+  deleteEditingDish(): void {
+    if (!this.editingDish) return;
+    const target = this.editingDish;
+    this.closeDishModal();
+    this.confirmDeleteDish(target);
   }
 
   saveDish(): void {
@@ -3315,17 +4161,72 @@ export class AdminComponent implements OnInit {
     });
   }
 
+  toggleMenuSort(field: 'id' | 'name' | 'category' | 'price' | 'station' | 'prepTime' | 'status'): void {
+    if (this.menuSortField !== field) {
+      this.menuSortField = field;
+      this.menuSortDir = 'asc';
+    } else if (this.menuSortDir === 'asc') {
+      this.menuSortDir = 'desc';
+    } else {
+      this.menuSortField = 'default';
+      this.menuSortDir = 'asc';
+    }
+  }
+
+  getSortIcon(field: 'id' | 'name' | 'category' | 'price' | 'station' | 'prepTime' | 'status'): string {
+    if (this.menuSortField !== field) return 'unfold_more';
+    return this.menuSortDir === 'asc' ? 'arrow_upward' : 'arrow_downward';
+  }
+
   get filteredDishes(): Dish[] {
     if (!this.dishes) return [];
-    if (!this.menuSearch || !this.menuSearch.trim()) return this.dishes;
+    const term = (this.menuSearch || '').trim().toLowerCase();
+    const catOrder = new Map(this.categories.map((c, idx) => [c.id, c.displayOrder ?? idx + 1]));
 
-    const term = this.menuSearch.trim().toLowerCase();
-    return this.dishes.filter(d => {
-      const name = (d.name || '').toLowerCase();
-      const code = (d.code || ('#M0' + d.id)).toLowerCase();
-      const cat = (d.categoryName || '').toLowerCase();
-      return name.includes(term) || code.includes(term) || cat.includes(term);
-    });
+    return this.dishes
+      .filter(d => {
+        const matchCat = this.selectedMenuCategoryId === null || d.categoryId === this.selectedMenuCategoryId;
+        if (!matchCat) return false;
+        if (!term) return true;
+        const name = (d.name || '').toLowerCase();
+        const code = (d.code || ('#M0' + d.id)).toLowerCase();
+        const cat = (d.categoryName || '').toLowerCase();
+        return name.includes(term) || code.includes(term) || cat.includes(term);
+      })
+      .sort((a, b) => {
+        if (this.menuSortField === 'default') {
+          const oa = catOrder.get(a.categoryId) ?? 99;
+          const ob = catOrder.get(b.categoryId) ?? 99;
+          if (oa !== ob) return oa - ob;
+          return (a.id || 0) - (b.id || 0);
+        }
+
+        let cmp = 0;
+        switch (this.menuSortField) {
+          case 'id':
+            cmp = (a.id || 0) - (b.id || 0);
+            break;
+          case 'name':
+            cmp = (a.name || '').localeCompare(b.name || '', 'vi');
+            break;
+          case 'category':
+            cmp = (a.categoryName || '').localeCompare(b.categoryName || '', 'vi');
+            break;
+          case 'price':
+            cmp = Number(a.price || 0) - Number(b.price || 0);
+            break;
+          case 'station':
+            cmp = this.getStationLabel(a.station).localeCompare(this.getStationLabel(b.station), 'vi');
+            break;
+          case 'prepTime':
+            cmp = (a.preparationTime || a.estimatedPrepTime || 15) - (b.preparationTime || b.estimatedPrepTime || 15);
+            break;
+          case 'status':
+            cmp = this.getDishStatus(a).localeCompare(this.getDishStatus(b));
+            break;
+        }
+        return this.menuSortDir === 'asc' ? cmp : -cmp;
+      });
   }
 
   getDishStatus(dish: Dish): DishStatus {
@@ -3560,6 +4461,24 @@ export class AdminComponent implements OnInit {
     this.showCustomerModal = false;
     this.isEditingCustomer = false;
     this.editingCustomerId = null;
+  }
+
+  toggleCustomerActive(c: Customer): void {
+    const isCurrentlyActive = c.isActive !== false;
+    const actionLabel = isCurrentlyActive ? 'TẮT (KHÓA)' : 'MỞ KHÓA';
+    if (!confirm(`Bạn có chắc muốn ${actionLabel} tài khoản khách hàng "${c.fullName}" (${c.phone || c.phoneNumber})?`)) {
+      return;
+    }
+
+    this.customerService.toggleActive(c.id).subscribe({
+      next: (updated) => {
+        c.isActive = updated.isActive;
+        this.cdr.detectChanges();
+      },
+      error: (err) => {
+        alert(err.error?.message || 'Lỗi khi cập nhật trạng thái khách hàng!');
+      }
+    });
   }
 
   isValidCustomerPhone(phone?: string): boolean {

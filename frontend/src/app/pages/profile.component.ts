@@ -270,7 +270,7 @@ import { UserResponse, Role } from '../core/models/restaurant.models';
       width: 48px;
       height: 48px;
       border-radius: var(--radius-md);
-      background: linear-gradient(135deg, var(--primary), #0f766e);
+      background: linear-gradient(135deg, var(--primary), #96411e);
       color: #ffffff;
       display: flex;
       align-items: center;
@@ -464,7 +464,7 @@ import { UserResponse, Role } from '../core/models/restaurant.models';
       font-weight: 600;
       padding: 2px 8px;
       border-radius: 999px;
-      background: #f1f5f9;
+      background: #f3ede2;
       color: #64748b;
     }
 
@@ -576,7 +576,7 @@ import { UserResponse, Role } from '../core/models/restaurant.models';
       padding: 0 12px 0 38px;
       border: 1px solid var(--border-light);
       border-radius: var(--radius-sm);
-      background: #f8fafc;
+      background: #fbf8f3;
       color: #64748b;
       font-size: 0.875rem;
       font-weight: 600;

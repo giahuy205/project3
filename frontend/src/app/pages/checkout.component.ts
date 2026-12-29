@@ -1,4 +1,4 @@
-﻿import { Component, OnInit, OnDestroy, inject } from '@angular/core';
+import { Component, OnInit, OnDestroy, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -42,12 +42,17 @@ import { Order, Customer, OrderItem, KitchenStatus } from '../core/models/restau
               <span class="order-code">#{{ order.orderCode }}</span>
             </div>
             <div class="order-card-bottom">
-              <span class="order-total">{{ order.totalAmount | number:'1.0-0' }} đ</span>
+              <span class="order-total" title="Đã bao gồm 10% VAT">{{ (order.totalAmount * 1.1) | number:'1.0-0' }} đ</span>
               <span class="btn-select-hint">Tính tiền →</span>
             </div>
           </div>
 
-          <div *ngIf="activeOrders.length === 0" class="empty-orders">
+          <div *ngIf="isLoadingOrders" class="empty-orders">
+            <span class="material-symbols-outlined empty-icon">hourglass_top</span>
+            <p>Đang tải danh sách bàn...</p>
+          </div>
+
+          <div *ngIf="!isLoadingOrders && activeOrders.length === 0" class="empty-orders">
             <span class="material-symbols-outlined empty-icon">check_circle</span>
             <p>Không có bàn nào đang chờ thanh toán.</p>
           </div>
@@ -439,12 +444,21 @@ import { Order, Customer, OrderItem, KitchenStatus } from '../core/models/restau
                   <span class="qr-hint">⚡ Quét mã bằng App Ngân hàng hoặc MoMo / VNPay</span>
                 </div>
 
+                <!-- EMPTY ORDER GUARD -->
+                <div *ngIf="isOrderEmpty" class="empty-checkout-warn">
+                  <span class="material-symbols-outlined">block</span>
+                  <div>
+                    <b>Không thể thanh toán hóa đơn trống</b>
+                    <p>Bàn chưa có món hợp lệ nào. Hãy gọi thêm món hoặc hủy bàn.</p>
+                  </div>
+                </div>
+
                 <!-- ACTION: PROCESS CHECKOUT -->
                 <button
                   type="button"
                   class="btn btn-primary btn-process-checkout"
                   (click)="processCheckout()"
-                  [disabled]="isProcessing || (paymentMethod === 'CASH' && receivedAmount < preview.finalAmount)"
+                  [disabled]="isProcessing || isOrderEmpty || (paymentMethod === 'CASH' && receivedAmount < preview.finalAmount)"
                 >
                   <span class="material-symbols-outlined">receipt</span>
                   <span>{{ isProcessing ? 'Đang hoàn tất...' : 'Hoàn Tất Thanh Toán & In Bill' }}</span>
@@ -662,7 +676,7 @@ import { Order, Customer, OrderItem, KitchenStatus } from '../core/models/restau
       align-items: center;
       justify-content: space-between;
       border-bottom: 1px solid var(--border-light);
-      background: #f8fafc;
+      background: #fbf8f3;
     }
 
     .header-title {
@@ -693,6 +707,52 @@ import { Order, Customer, OrderItem, KitchenStatus } from '../core/models/restau
       border-radius: var(--radius-full);
       border: 1px solid #fecaca;
       white-space: nowrap;
+    }
+
+    .sidebar-mode-tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 4px;
+      padding: 6px 8px;
+      border-bottom: 1px solid var(--border-light);
+      background: #f8fafc;
+    }
+    .s-mode-btn {
+      border: 1px solid var(--border-light);
+      background: #ffffff;
+      color: #64748b;
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 5px 6px;
+      border-radius: 7px;
+      cursor: pointer;
+    }
+    .s-mode-btn.active {
+      background: var(--primary);
+      color: #ffffff;
+      border-color: var(--primary);
+    }
+
+    .empty-checkout-warn {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: #fef2f2;
+      border: 1px solid #fecaca;
+      color: #991b1b;
+      font-size: 0.8rem;
+      margin-bottom: 8px;
+    }
+    .empty-checkout-warn .material-symbols-outlined {
+      font-size: 18px;
+      margin-top: 1px;
+    }
+    .empty-checkout-warn p {
+      margin: 2px 0 0;
+      font-size: 0.75rem;
+      color: #b91c1c;
     }
 
     .orders-list {
@@ -778,7 +838,7 @@ import { Order, Customer, OrderItem, KitchenStatus } from '../core/models/restau
       align-items: center;
       margin-top: 2px;
       padding-top: 3px;
-      border-top: 1px dashed #f1f5f9;
+      border-top: 1px dashed #f3ede2;
     }
 
     .order-total {
@@ -883,7 +943,7 @@ import { Order, Customer, OrderItem, KitchenStatus } from '../core/models/restau
     }
 
     .invoice-area-badge {
-      background: #f1f5f9;
+      background: #f3ede2;
       color: #475569;
       font-size: 0.6875rem;
       font-weight: 700;
@@ -899,7 +959,7 @@ import { Order, Customer, OrderItem, KitchenStatus } from '../core/models/restau
       font-size: 0.75rem;
       font-weight: 600;
       color: var(--text-secondary);
-      background: #f8fafc;
+      background: #fbf8f3;
       padding: 2px 7px;
       border-radius: var(--radius-sm);
       border: 1px solid var(--border-light);
@@ -914,7 +974,7 @@ import { Order, Customer, OrderItem, KitchenStatus } from '../core/models/restau
       font-family: 'JetBrains Mono', monospace;
       font-size: 0.71875rem;
       color: var(--text-muted);
-      background: #f1f5f9;
+      background: #f3ede2;
       padding: 2px 6px;
       border-radius: var(--radius-sm);
     }
@@ -986,7 +1046,7 @@ import { Order, Customer, OrderItem, KitchenStatus } from '../core/models/restau
       font-weight: 800;
       color: var(--navy);
       margin: 0 0 10px 0;
-      border-bottom: 1px solid #f1f5f9;
+      border-bottom: 1px solid #f3ede2;
       padding-bottom: 6px;
       display: flex;
       align-items: center;
@@ -1008,7 +1068,7 @@ import { Order, Customer, OrderItem, KitchenStatus } from '../core/models/restau
       display: flex;
       justify-content: space-between;
       align-items: center;
-      border-bottom: 1px solid #f1f5f9;
+      border-bottom: 1px solid #f3ede2;
       padding-bottom: 6px;
       margin-bottom: 10px;
     }
@@ -1056,7 +1116,7 @@ import { Order, Customer, OrderItem, KitchenStatus } from '../core/models/restau
     }
 
     .items-table th {
-      background: #f8fafc;
+      background: #fbf8f3;
       padding: 6px 10px;
       font-weight: 700;
       color: var(--text-secondary);
@@ -1066,7 +1126,7 @@ import { Order, Customer, OrderItem, KitchenStatus } from '../core/models/restau
 
     .items-table td {
       padding: 7px 10px;
-      border-bottom: 1px solid #f1f5f9;
+      border-bottom: 1px solid #f3ede2;
     }
 
     .dish-name-col {
@@ -1093,7 +1153,7 @@ import { Order, Customer, OrderItem, KitchenStatus } from '../core/models/restau
     }
 
     .status-pending {
-      background: #f1f5f9;
+      background: #f3ede2;
       color: #64748b;
       border: 1px solid #cbd5e1;
     }
@@ -1238,7 +1298,7 @@ import { Order, Customer, OrderItem, KitchenStatus } from '../core/models/restau
       margin-top: 8px;
       padding: 6px 8px;
       border-radius: var(--radius-sm);
-      background: #f8fafc;
+      background: #fbf8f3;
       border: 1px solid var(--border-light);
       display: flex;
       flex-direction: column;
@@ -1254,7 +1314,7 @@ import { Order, Customer, OrderItem, KitchenStatus } from '../core/models/restau
       font-size: 0.6875rem;
       font-weight: 700;
       color: var(--text-secondary);
-      border-bottom: 1px solid #f1f5f9;
+      border-bottom: 1px solid #f3ede2;
       padding-bottom: 4px;
     }
 
@@ -1481,7 +1541,7 @@ import { Order, Customer, OrderItem, KitchenStatus } from '../core/models/restau
       padding: 8px 2px;
       border: 1px solid var(--border-light);
       border-radius: var(--radius-sm);
-      background: #f8fafc;
+      background: #fbf8f3;
       font-size: 0.6875rem;
       font-weight: 700;
       color: var(--text-secondary);
@@ -1529,7 +1589,7 @@ import { Order, Customer, OrderItem, KitchenStatus } from '../core/models/restau
       font-weight: 700;
       border: 1px solid var(--border-light);
       border-radius: var(--radius-sm);
-      background: #f1f5f9;
+      background: #f3ede2;
       cursor: pointer;
     }
 
@@ -1577,7 +1637,7 @@ import { Order, Customer, OrderItem, KitchenStatus } from '../core/models/restau
       display: flex;
       justify-content: space-between;
       align-items: center;
-      border-bottom: 1px solid #f1f5f9;
+      border-bottom: 1px solid #f3ede2;
       padding-bottom: 4px;
     }
 
@@ -1610,7 +1670,7 @@ import { Order, Customer, OrderItem, KitchenStatus } from '../core/models/restau
     .qr-box {
       width: 140px;
       height: 140px;
-      background: #f8fafc;
+      background: #fbf8f3;
       border: 1px dashed #cbd5e1;
       border-radius: var(--radius-sm);
       overflow: hidden;
@@ -1630,7 +1690,7 @@ import { Order, Customer, OrderItem, KitchenStatus } from '../core/models/restau
       display: flex;
       flex-direction: column;
       gap: 4px;
-      background: #f8fafc;
+      background: #fbf8f3;
       padding: 6px 8px;
       border-radius: var(--radius-sm);
       font-size: 0.75rem;
@@ -1765,8 +1825,8 @@ import { Order, Customer, OrderItem, KitchenStatus } from '../core/models/restau
     .unserved-items-list {
       max-height: 180px;
       overflow-y: auto;
-      background: #f8fafc;
-      border: 1px solid #e2e8f0;
+      background: #fbf8f3;
+      border: 1px solid #e6dfd3;
       border-radius: var(--radius-md);
       padding: 8px 12px;
       display: flex;
@@ -1779,7 +1839,7 @@ import { Order, Customer, OrderItem, KitchenStatus } from '../core/models/restau
       justify-content: space-between;
       align-items: center;
       padding: 4px 0;
-      border-bottom: 1px dashed #e2e8f0;
+      border-bottom: 1px dashed #e6dfd3;
       font-size: 0.8125rem;
     }
 
@@ -1823,18 +1883,18 @@ import { Order, Customer, OrderItem, KitchenStatus } from '../core/models/restau
     }
 
     .btn-warn-back:hover {
-      background: #f1f5f9;
+      background: #f3ede2;
       border-color: #94a3b8;
     }
 
     .btn-warn-proceed {
-      background: #0d9488;
+      background: #b4532a;
       color: #ffffff;
       border: none;
     }
 
     .btn-warn-proceed:hover {
-      background: #0f766e;
+      background: #96411e;
     }
 
     .btn-close-warn {
@@ -1875,7 +1935,7 @@ import { Order, Customer, OrderItem, KitchenStatus } from '../core/models/restau
     }
 
     .receipt-content {
-      background: #f8fafc;
+      background: #fbf8f3;
       padding: 14px;
       border-radius: var(--radius-md);
       border: 1px dashed var(--border-light);
@@ -2002,10 +2062,25 @@ export class CheckoutComponent implements OnInit, OnDestroy {
   private routeSub?: Subscription;
 
   activeOrders: Order[] = [];
+  isLoadingOrders = true;
+  sidebarMode: 'ACTIVE' | 'RECENT_BILLS' = 'ACTIVE';
+  recentBills: BillResponse[] = [];
+  isLoadingRecentBills = false;
   selectedOrder: Order | null = null;
   preview: BillPreview | null = null;
 
   showUnservedWarningModal = false;
+
+  get validOrderItems(): OrderItem[] {
+    if (!this.selectedOrder?.items) return [];
+    return this.selectedOrder.items.filter(it => it.kitchenStatus !== 'CANCELLED' && (it.quantity || 0) > 0);
+  }
+
+  get isOrderEmpty(): boolean {
+    if (!this.selectedOrder) return true;
+    if (this.validOrderItems.length === 0) return true;
+    return this.preview ? (this.preview.subtotal || 0) <= 0 : true;
+  }
 
   get unservedItems(): OrderItem[] {
     if (!this.selectedOrder?.items) return [];
@@ -2081,12 +2156,148 @@ export class CheckoutComponent implements OnInit, OnDestroy {
 
   printPreBill(): void {
     this.printMode = 'PRE_BILL';
-    setTimeout(() => window.print(), 100);
+    setTimeout(() => this.triggerIsolatedReceiptPrint(), 50);
   }
 
   printFinalBill(): void {
     this.printMode = 'FINAL';
-    setTimeout(() => window.print(), 100);
+    setTimeout(() => this.triggerIsolatedReceiptPrint(), 50);
+  }
+
+  private triggerIsolatedReceiptPrint(): void {
+    const receiptEl = document.getElementById('thermal-receipt');
+    if (!receiptEl) {
+      window.print();
+      return;
+    }
+
+    const iframe = document.createElement('iframe');
+    iframe.style.position = 'fixed';
+    iframe.style.right = '0';
+    iframe.style.bottom = '0';
+    iframe.style.width = '0';
+    iframe.style.height = '0';
+    iframe.style.border = '0';
+    document.body.appendChild(iframe);
+
+    const doc = iframe.contentWindow?.document;
+    if (!doc) {
+      document.body.removeChild(iframe);
+      window.print();
+      return;
+    }
+
+    doc.open();
+    doc.write(`
+      <!DOCTYPE html>
+      <html>
+        <head>
+          <meta charset="utf-8" />
+          <title></title>
+          <style>
+            @page {
+              size: 80mm auto;
+              margin: 0;
+            }
+            * {
+              box-sizing: border-box;
+            }
+            html, body {
+              margin: 0;
+              padding: 0;
+              background: #ffffff;
+              color: #000000;
+              font-family: 'Courier New', Courier, monospace;
+            }
+            .receipt-wrap {
+              width: 76mm;
+              margin: 0 auto;
+              padding: 6mm 4mm;
+              font-size: 11.5px;
+              line-height: 1.45;
+            }
+            .th-header {
+              text-align: center;
+              margin-bottom: 8px;
+            }
+            .th-brand {
+              font-size: 15px;
+              font-weight: bold;
+              letter-spacing: 0.5px;
+            }
+            .th-address, .th-phone {
+              font-size: 10.5px;
+            }
+            .th-title {
+              font-size: 13.5px;
+              font-weight: bold;
+              margin: 6px 0 4px;
+            }
+            .th-meta {
+              font-size: 10.5px;
+              text-align: left;
+              line-height: 1.4;
+            }
+            .th-divider {
+              font-size: 0;
+              height: 0;
+              border-top: 1px dashed #000000;
+              margin: 5px 0;
+            }
+            .th-table {
+              width: 100%;
+              border-collapse: collapse;
+              font-size: 11px;
+              margin: 4px 0;
+            }
+            .th-table th {
+              border-bottom: 1px dashed #000;
+              padding: 4px 0;
+              font-weight: bold;
+            }
+            .th-table td {
+              padding: 3.5px 0;
+              vertical-align: top;
+            }
+            .th-summary {
+              font-size: 11px;
+              margin-top: 4px;
+            }
+            .th-row {
+              display: flex;
+              justify-content: space-between;
+              padding: 2px 0;
+            }
+            .th-total {
+              font-size: 14px;
+              font-weight: bold;
+              padding: 3px 0;
+            }
+            .th-footer {
+              text-align: center;
+              font-size: 11px;
+              margin-top: 10px;
+            }
+            .th-sub {
+              font-size: 9.5px;
+              margin-top: 3px;
+            }
+          </style>
+        </head>
+        <body><div class="receipt-wrap">${receiptEl.innerHTML}</div></body>
+      </html>
+    `);
+    doc.close();
+
+    setTimeout(() => {
+      iframe.contentWindow?.focus();
+      iframe.contentWindow?.print();
+      setTimeout(() => {
+        if (iframe.parentNode) {
+          iframe.parentNode.removeChild(iframe);
+        }
+      }, 1500);
+    }, 100);
   }
 
   getPrintTime(): string {
@@ -2095,15 +2306,23 @@ export class CheckoutComponent implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     this.loadActiveOrders();
+    this.loadRecentTodayBills();
 
     // Listen to query params so if navigating between tables to checkout, it updates smoothly
     this.routeSub = this.route.queryParamMap.subscribe(params => {
       const orderId = params.get('orderId');
       const tableId = params.get('tableId');
       if (orderId || tableId) {
-        this.orderService.getActiveOrders().subscribe(orders => {
-          this.activeOrders = orders;
-          this.selectOrderByQuery(orderId, tableId);
+        this.isLoadingOrders = true;
+        this.orderService.getActiveOrders().subscribe({
+          next: (orders) => {
+            this.isLoadingOrders = false;
+            this.activeOrders = orders;
+            this.selectOrderByQuery(orderId, tableId);
+          },
+          error: () => {
+            this.isLoadingOrders = false;
+          }
         });
       }
     });
@@ -2113,18 +2332,47 @@ export class CheckoutComponent implements OnInit, OnDestroy {
     this.routeSub?.unsubscribe();
   }
 
+  loadRecentTodayBills(): void {
+    this.isLoadingRecentBills = true;
+    this.billService.getRecentTodayBills().subscribe({
+      next: (bills) => {
+        this.isLoadingRecentBills = false;
+        this.recentBills = bills || [];
+      },
+      error: () => {
+        this.isLoadingRecentBills = false;
+      }
+    });
+  }
+
+  switchToRecentBills(): void {
+    this.sidebarMode = 'RECENT_BILLS';
+    this.loadRecentTodayBills();
+  }
+
+  openRecentBill(bill: BillResponse): void {
+    this.completedBill = bill;
+  }
+
   loadActiveOrders(): void {
-    this.orderService.getActiveOrders().subscribe(orders => {
-      this.activeOrders = orders;
-      const orderId = this.route.snapshot.queryParamMap.get('orderId');
-      const tableId = this.route.snapshot.queryParamMap.get('tableId');
-      if (orderId || tableId) {
-        this.selectOrderByQuery(orderId, tableId);
-      } else if (this.selectedOrder) {
-        const refreshed = orders.find(o => o.id === this.selectedOrder!.id);
-        if (refreshed) {
-          this.selectedOrder = refreshed;
+    this.isLoadingOrders = true;
+    this.orderService.getActiveOrders().subscribe({
+      next: (orders) => {
+        this.isLoadingOrders = false;
+        this.activeOrders = orders;
+        const orderId = this.route.snapshot.queryParamMap.get('orderId');
+        const tableId = this.route.snapshot.queryParamMap.get('tableId');
+        if (orderId || tableId) {
+          this.selectOrderByQuery(orderId, tableId);
+        } else if (this.selectedOrder) {
+          const refreshed = orders.find(o => o.id === this.selectedOrder!.id);
+          if (refreshed) {
+            this.selectedOrder = refreshed;
+          }
         }
+      },
+      error: () => {
+        this.isLoadingOrders = false;
       }
     });
   }
@@ -2302,6 +2550,10 @@ export class CheckoutComponent implements OnInit, OnDestroy {
 
   processCheckout(): void {
     if (!this.selectedOrder || !this.preview) return;
+    if (this.isOrderEmpty) {
+      alert('Không thể thanh toán hóa đơn trống! Vui lòng gọi món hoặc hủy bàn.');
+      return;
+    }
 
     // Cảnh báo nếu bàn còn món chưa phục vụ
     if (this.unservedItems.length > 0) {
@@ -2341,8 +2593,9 @@ export class CheckoutComponent implements OnInit, OnDestroy {
       next: (bill) => {
         this.isProcessing = false;
         this.completedBill = bill;
-        // Reload active orders list
+        // Reload active orders list & today's recent bills
         this.loadActiveOrders();
+        this.loadRecentTodayBills();
       },
       error: (err) => {
         this.isProcessing = false;

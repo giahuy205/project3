@@ -47,6 +47,28 @@ public class JwtUtils {
                 .compact();
     }
 
+    public String generateCustomerJwtToken(Long customerId, String phone, String fullName) {
+        return Jwts.builder()
+                .subject(phone)
+                .claim("customerId", customerId)
+                .claim("fullName", fullName)
+                .claim("role", "ROLE_CUSTOMER")
+                .issuedAt(new Date())
+                .expiration(new Date(System.currentTimeMillis() + jwtExpirationMs))
+                .signWith(getSigningKey())
+                .compact();
+    }
+
+    public String getRoleFromJwtToken(String token) {
+        Object role = Jwts.parser()
+                .verifyWith(getSigningKey())
+                .build()
+                .parseSignedClaims(token)
+                .getPayload()
+                .get("role");
+        return role != null ? role.toString() : null;
+    }
+
     public String getUserNameFromJwtToken(String token) {
         return Jwts.parser()
                 .verifyWith(getSigningKey())

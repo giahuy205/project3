@@ -4,13 +4,16 @@ import { RouterOutlet, Router, NavigationEnd } from '@angular/router';
 import { filter } from 'rxjs/operators';
 import { TopbarComponent } from './components/topbar.component';
 import { SidebarComponent } from './components/sidebar.component';
+import { ToastContainerComponent } from './components/toast-container.component';
 import { AuthService } from './core/services/auth.service';
+import { ToastService } from './core/services/toast.service';
 
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [CommonModule, RouterOutlet, TopbarComponent, SidebarComponent],
+  imports: [CommonModule, RouterOutlet, TopbarComponent, SidebarComponent, ToastContainerComponent],
   template: `
+    <app-toast-container></app-toast-container>
     <!-- Case 1: Public Routes (Login, Public Customer Booking) -->
     <div *ngIf="isPublicRoute; else authenticatedLayout">
       <router-outlet></router-outlet>
@@ -77,15 +80,32 @@ export class AppComponent {
   currentUrl = '';
   private router = inject(Router);
   private authService = inject(AuthService);
+  private toastService = inject(ToastService);
 
   constructor() {
-    this.currentUrl = this.router.url;
+    if (typeof window !== 'undefined') {
+      window.alert = (message?: any) => {
+        this.toastService.showFromAlert(message != null ? String(message) : '');
+      };
+    }
+
+    this.updateRouteLayout(this.router.url);
     this.router.events.pipe(
       filter(event => event instanceof NavigationEnd)
     ).subscribe((event: any) => {
-      this.currentUrl = event.urlAfterRedirects;
-      this.isPublicRoute = this.currentUrl.includes('/login') || this.currentUrl.includes('/booking');
+      this.updateRouteLayout(event.urlAfterRedirects);
     });
+  }
+
+  private updateRouteLayout(url: string): void {
+    this.currentUrl = url || '/';
+    const path = this.currentUrl.split('?')[0].split('#')[0];
+    this.isPublicRoute =
+      path === '/' ||
+      path === '' ||
+      path.startsWith('/login') ||
+      path.startsWith('/booking') ||
+      path.startsWith('/customer');
   }
 
   get isChef(): boolean {

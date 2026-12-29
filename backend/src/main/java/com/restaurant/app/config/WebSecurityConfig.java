@@ -66,12 +66,12 @@ public class WebSecurityConfig {
                         .requestMatchers("/public/**").permitAll()
                         .requestMatchers("/reservations/public/**").permitAll()
                         // Swagger UI & API docs
-                        .requestMatchers("/swagger-ui/**", "/swagger-ui.html", "/v3/api-docs/**", "/api-docs/**").permitAll()
+                        .requestMatchers("/swagger-ui/**", "/swagger-ui.html", "/v3/api-docs/**", "/api-docs/**")
+                        .permitAll()
                         // WebSocket Handshake
                         .requestMatchers("/ws/**").permitAll()
                         // Mọi endpoint khác yêu cầu đăng nhập
-                        .anyRequest().authenticated()
-                );
+                        .anyRequest().authenticated());
 
         http.authenticationProvider(authenticationProvider());
         http.addFilterBefore(authTokenFilter, UsernamePasswordAuthenticationFilter.class);
@@ -94,4 +94,3 @@ public class WebSecurityConfig {
         return source;
     }
 }
-

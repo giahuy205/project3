@@ -1,7 +1,10 @@
-﻿import { Component, inject } from '@angular/core';
+import { Component, OnInit, OnDestroy, inject, ChangeDetectorRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { RouterModule, Router } from '@angular/router';
+import { RouterModule, Router, NavigationEnd } from '@angular/router';
+import { filter } from 'rxjs/operators';
+import { Subscription } from 'rxjs';
 import { AuthService } from '../core/services/auth.service';
+import { ReservationService } from '../core/services/reservation.service';
 import { Role } from '../core/models/restaurant.models';
 
 interface MenuItem {
@@ -17,8 +20,8 @@ const ADMIN_MENU_ITEMS: MenuItem[] = [
   { label: 'Thực Đơn', icon: 'restaurant_menu', route: '/admin', queryParams: { tab: 'MENU' } },
   { label: 'Khách Hàng', icon: 'loyalty', route: '/admin', queryParams: { tab: 'CUSTOMERS' } },
   { label: 'Nhân Sự', icon: 'badge', route: '/admin', queryParams: { tab: 'STAFF' } },
-  { label: 'Báo Cáo', icon: 'monitoring', route: '/admin', queryParams: { tab: 'REPORTS' } },
-  { label: 'Đặt Trước', icon: 'event_available', route: '/reservations' }
+  { label: 'Hóa Đơn', icon: 'receipt_long', route: '/admin', queryParams: { tab: 'BILLS' } },
+  { label: 'Báo Cáo', icon: 'monitoring', route: '/admin', queryParams: { tab: 'REPORTS' } }
 ];
 
 const MANAGER_MENU_ITEMS: MenuItem[] = [
@@ -27,6 +30,7 @@ const MANAGER_MENU_ITEMS: MenuItem[] = [
   { label: 'Thực Đơn', icon: 'restaurant_menu', route: '/admin', queryParams: { tab: 'MENU' } },
   { label: 'Khách Hàng', icon: 'loyalty', route: '/admin', queryParams: { tab: 'CUSTOMERS' } },
   { label: 'Nhân Sự', icon: 'badge', route: '/admin', queryParams: { tab: 'STAFF' } },
+  { label: 'Hóa Đơn', icon: 'receipt_long', route: '/admin', queryParams: { tab: 'BILLS' } },
   { label: 'Báo Cáo', icon: 'monitoring', route: '/admin', queryParams: { tab: 'REPORTS' } },
   { label: 'Đặt Trước', icon: 'event_available', route: '/reservations' }
 ];
@@ -38,7 +42,7 @@ const CHEF_MENU_ITEMS: MenuItem[] = [
 const STAFF_MENU_ITEMS: MenuItem[] = [
   { label: 'Sơ Đồ Bàn', icon: 'table_restaurant', route: '/waiter' },
   { label: 'Thu Ngân', icon: 'point_of_sale', route: '/checkout' },
-  { label: 'Món Bếp Xong', icon: 'room_service', route: '/ready-items' },
+  { label: 'Hóa Đơn', icon: 'receipt_long', route: '/staff-bills' },
   { label: 'Đặt Trước', icon: 'event_available', route: '/reservations' }
 ];
 
@@ -79,10 +83,6 @@ const STAFF_MENU_ITEMS: MenuItem[] = [
 
       <!-- Navigation Section -->
       <nav class="sidebar-nav">
-        <div class="nav-section-title" *ngIf="!isCollapsed">
-          <span>{{ getNavSectionTitle() }}</span>
-        </div>
-
         <ul class="nav-list">
           <li *ngFor="let item of menuItems; trackBy: trackByRoute">
             <a
@@ -94,7 +94,7 @@ const STAFF_MENU_ITEMS: MenuItem[] = [
             >
               <span class="material-symbols-outlined nav-icon">{{ item.icon }}</span>
               <span class="nav-label" *ngIf="!isCollapsed">{{ item.label }}</span>
-              <span class="nav-badge" *ngIf="!isCollapsed && item.badge">{{ item.badge }}</span>
+              <span class="nav-badge" *ngIf="!isCollapsed && getItemBadge(item)">{{ getItemBadge(item) }}</span>
             </a>
           </li>
         </ul>
@@ -184,7 +184,7 @@ const STAFF_MENU_ITEMS: MenuItem[] = [
       height: 32px;
       min-width: 32px;
       border-radius: var(--radius-sm);
-      background: linear-gradient(135deg, var(--primary), #0f766e);
+      background: linear-gradient(135deg, var(--primary), #96411e);
       color: #ffffff;
       display: flex;
       align-items: center;
@@ -328,6 +328,23 @@ const STAFF_MENU_ITEMS: MenuItem[] = [
     .nav-label {
       flex: 1;
       white-space: nowrap;
+    }
+
+    .nav-badge {
+      background: #dc2626;
+      color: #ffffff;
+      font-size: 0.72rem;
+      font-weight: 800;
+      min-width: 20px;
+      height: 20px;
+      padding: 0 6px;
+      border-radius: 999px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      line-height: 1;
+      box-shadow: 0 2px 6px rgba(220, 38, 38, 0.3);
+    }
       overflow: hidden;
       text-overflow: ellipsis;
     }
@@ -346,7 +363,7 @@ const STAFF_MENU_ITEMS: MenuItem[] = [
     .sidebar-footer {
       padding: 10px 8px;
       border-top: 1px solid var(--border-light);
-      background: #f8fafc;
+      background: #fbf8f3;
     }
 
     .user-card {
@@ -453,13 +470,52 @@ const STAFF_MENU_ITEMS: MenuItem[] = [
     }
   `]
 })
-export class SidebarComponent {
+export class SidebarComponent implements OnInit, OnDestroy {
   private authService = inject(AuthService);
+  private reservationService = inject(ReservationService);
   private router = inject(Router);
+  private cdr = inject(ChangeDetectorRef);
   isCollapsed = false;
+  unassignedReservationCount = 0;
+  private pollTimer: any = null;
+  private navSub?: Subscription;
 
   constructor() {
     // Giữ trạng thái mở bình thường, không tự động đóng khi vào /checkout
+  }
+
+  ngOnInit(): void {
+    this.loadUnassignedReservations();
+    this.pollTimer = setInterval(() => this.loadUnassignedReservations(), 15000);
+    this.navSub = this.router.events
+      .pipe(filter(e => e instanceof NavigationEnd))
+      .subscribe(() => this.loadUnassignedReservations());
+  }
+
+  ngOnDestroy(): void {
+    if (this.pollTimer) clearInterval(this.pollTimer);
+    this.navSub?.unsubscribe();
+  }
+
+  loadUnassignedReservations(): void {
+    const role = this.user?.role;
+    if (!role || role === 'ROLE_CHEF' || role === 'ROLE_CUSTOMER') return;
+    this.reservationService.getReservations().subscribe({
+      next: (list) => {
+        this.unassignedReservationCount = (list || []).filter(
+          r => (r.status === 'PENDING' || r.status === 'CONFIRMED') && !r.tableId
+        ).length;
+        this.cdr.detectChanges();
+      },
+      error: () => {}
+    });
+  }
+
+  getItemBadge(item: MenuItem): string | undefined {
+    if (item.route === '/reservations') {
+      return this.unassignedReservationCount > 0 ? String(this.unassignedReservationCount) : undefined;
+    }
+    return item.badge;
   }
 
   cleanName(name: string | null | undefined): string {

@@ -38,6 +38,13 @@ public class Customer {
     @Builder.Default
     private BigDecimal totalSpent = BigDecimal.ZERO;
 
+    @Column(name = "pin_hash", length = 255)
+    private String pinHash;
+
+    @Column(name = "is_active", nullable = false)
+    @Builder.Default
+    private Boolean isActive = true;
+
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)
     private OffsetDateTime createdAt;

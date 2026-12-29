@@ -46,16 +46,16 @@ public class TableController {
     }
 
     @PostMapping
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
-    @Operation(summary = "Thêm bàn ăn mới (Chỉ Admin/Quản lý)")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Operation(summary = "Thêm bàn ăn mới (Chỉ Admin)")
     public ResponseEntity<ApiResponse<DiningTableResponse>> createTable(
             @Valid @RequestBody DiningTableRequest request) {
         return ResponseEntity.ok(ApiResponse.ok("Tạo bàn ăn thành công!", tableService.createTable(request)));
     }
 
     @PutMapping("/{id}")
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
-    @Operation(summary = "Chỉnh sửa thông tin bàn ăn (Chỉ Admin/Quản lý)")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Operation(summary = "Chỉnh sửa thông tin bàn ăn (Chỉ Admin)")
     public ResponseEntity<ApiResponse<DiningTableResponse>> updateTable(
             @PathVariable Long id,
             @Valid @RequestBody DiningTableRequest request) {
@@ -72,16 +72,16 @@ public class TableController {
     }
 
     @DeleteMapping("/{id}")
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
-    @Operation(summary = "Xóa bàn ăn (Chỉ Admin/Quản lý, không được xóa bàn đang có khách)")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Operation(summary = "Xóa bàn ăn (Chỉ Admin, không được xóa bàn đang có khách)")
     public ResponseEntity<ApiResponse<Void>> deleteTable(@PathVariable Long id) {
         tableService.deleteTable(id);
         return ResponseEntity.ok(ApiResponse.ok("Xóa bàn ăn thành công!", null));
     }
 
     @PostMapping("/areas")
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
-    @Operation(summary = "Thêm khu vực/tầng mới (Chỉ Admin/Quản lý)")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Operation(summary = "Thêm khu vực/tầng mới (Chỉ Admin)")
     public ResponseEntity<ApiResponse<AreaResponse>> createArea(@Valid @RequestBody AreaRequest request) {
         return ResponseEntity.ok(ApiResponse.ok("Tạo khu vực thành công!", tableService.createArea(request)));
     }

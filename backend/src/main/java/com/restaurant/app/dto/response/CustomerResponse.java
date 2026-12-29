@@ -19,6 +19,7 @@ public class CustomerResponse {
     private String email;
     private Integer points;
     private BigDecimal totalSpent;
+    private Boolean isActive;
     private OffsetDateTime createdAt;
 }
 

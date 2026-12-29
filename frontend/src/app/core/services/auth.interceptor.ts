@@ -6,7 +6,10 @@ import { throwError } from 'rxjs';
 
 export const authInterceptor: HttpInterceptorFn = (req, next) => {
   const authService = inject(AuthService);
-  const token = authService.getToken();
+  const isCustomerPortal = req.url.includes('/api/customer-portal');
+  const token = isCustomerPortal
+    ? localStorage.getItem('customer_token')
+    : authService.getToken();
 
   let authReq = req;
   if (token) {
@@ -21,7 +24,12 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
     catchError((error: any) => {
       if (error instanceof HttpErrorResponse) {
         if (error.status === 401) {
-          authService.logout();
+          if (isCustomerPortal) {
+            localStorage.removeItem('customer_token');
+            localStorage.removeItem('customer_profile');
+          } else {
+            authService.logout();
+          }
         }
       }
       return throwError(() => error);

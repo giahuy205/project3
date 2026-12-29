@@ -37,10 +37,11 @@ public class KitchenService {
         List<KitchenStatus> activeStatuses = Arrays.asList(KitchenStatus.PENDING, KitchenStatus.COOKING, KitchenStatus.CANCEL_REQUESTED);
         List<OrderItem> allActiveItems = orderItemRepository.findByKitchenStatusInOrderByCreatedAtAsc(activeStatuses);
 
-        // Chỉ đưa vào hàng đợi những món thuộc Đơn hàng đang mở (ACTIVE)
-        // Những món thuộc đơn đã thanh toán (COMPLETED / CANCELLED) sẽ tự động bị loại bỏ khỏi hàng đợi Bếp
+        // Chỉ đưa vào hàng đợi những món thuộc Đơn hàng đang mở (chưa thanh toán và chưa hủy)
         List<OrderItem> activeOrdersItems = allActiveItems.stream()
-                .filter(it -> it.getOrder() != null && it.getOrder().getStatus() == OrderStatus.ACTIVE)
+                .filter(it -> it.getOrder() != null
+                        && it.getOrder().getStatus() != OrderStatus.COMPLETED
+                        && it.getOrder().getStatus() != OrderStatus.CANCELLED)
                 .collect(Collectors.toList());
 
         List<OrderItem> items = activeOrdersItems;

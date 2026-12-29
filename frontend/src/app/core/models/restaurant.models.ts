@@ -1,4 +1,4 @@
-export type Role = 'ROLE_ADMIN' | 'ROLE_MANAGER' | 'ROLE_STAFF' | 'ROLE_CHEF';
+export type Role = 'ROLE_ADMIN' | 'ROLE_MANAGER' | 'ROLE_STAFF' | 'ROLE_CHEF' | 'ROLE_CUSTOMER';
 
 export type TableStatus = 'EMPTY' | 'OCCUPIED' | 'RESERVED' | 'CLEANING' | 'OUT_OF_SERVICE';
 
@@ -91,6 +91,8 @@ export interface Order {
   areaName?: string;
   userId?: number;
   staffName?: string;
+  customerName?: string;
+  customerPhone?: string;
   guestCount: number;
   note?: string;
   notes?: string;
@@ -144,6 +146,29 @@ export interface Customer {
   loyaltyPoints?: number;
   tier?: string;
   totalSpent?: number;
+  isActive?: boolean;
+  createdAt?: string;
+}
+
+export interface CustomerAuthResponse {
+  token: string;
+  customer: Customer;
+}
+
+export interface PointTransaction {
+  id: number;
+  orderId?: number;
+  pointsChange: number;
+  type: 'EARN' | 'REDEEM' | 'ADJUST' | 'EXPIRE';
+  description?: string;
+  createdAt: string;
+}
+
+export interface CustomerHistoryResponse {
+  customer: Customer;
+  bills: any[];
+  pointTransactions: PointTransaction[];
+  reservations: any[];
 }
 
 export interface UserResponse {

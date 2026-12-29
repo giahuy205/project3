@@ -193,6 +193,23 @@ public class ReservationService {
         return orderResponse;
     }
 
+    @Transactional(readOnly = true)
+    public List<ReservationResponse> getReservationsByPhone(String phone) {
+        return reservationRepository.findByPhoneOrderByReservationTimeDesc(phone).stream()
+                .map(this::mapToResponse)
+                .collect(Collectors.toList());
+    }
+
+    @Transactional
+    public ReservationResponse cancelCustomerReservation(Long id, String phone, String reason) {
+        Reservation reservation = reservationRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy đơn đặt bàn ID: " + id));
+        if (!phone.equals(reservation.getPhone())) {
+            throw new IllegalStateException("Bạn không có quyền hủy đơn đặt bàn này!");
+        }
+        return cancelReservation(id, (reason != null && !reason.isBlank()) ? reason : "Khách hàng tự hủy trên web");
+    }
+
     private ReservationResponse mapToResponse(Reservation r) {
         DiningTable table = r.getTable();
         String tableNumber = table != null ? table.getTableNumber() : "Chưa gán bàn";
